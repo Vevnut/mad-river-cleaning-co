@@ -189,6 +189,11 @@ const paymentSchema = z.object({
   paidDate: date, reference: z.string().max(200).nullable().default(""), note: z.string().max(4000).default(""),
   requestKey: z.string().uuid(),
 });
+const MANUAL_METHODS = ["cash", "check", "venmo", "zelle", "bank_transfer", "manual_card", "other"] as const;
+const paymentEditSchema = z.object({
+  method: z.enum(MANUAL_METHODS).optional(), paidDate: date.optional(),
+  reference: z.string().max(200).nullable().optional(), note: z.string().max(4000).optional(),
+});
 export function recordPayment(input: any, actor = "Workspace user") {
   return db.tx(async () => {
     const d = paymentSchema.parse(input);
@@ -469,10 +474,33 @@ export function registerBilling(app: Express) {
       const p = await one("payments", Number(req.params.id)); await assertUnlocked(p.invoiceId);
       if (p.provider === "stripe") fail(409, "Refund Stripe payments in Stripe and reconcile them; do not delete processor transactions.");
       const inv = await invoice(p.invoiceId);
+      if (inv.status === "canceled") fail(409, "This invoice is void, so its payments can't change.");
       await db.run("DELETE FROM payments WHERE id=?", p.id);
-      await update("invoices", inv.id, { amountPaid: dollars(Math.max(0, cents(inv.amountPaid) - cents(p.amount))), paidAt: null, status: inv.sentAt ? "sent" : "draft" });
-      await activity(inv.id, "payment_removed", { amount: p.amount, reference: p.reference }, res.locals.user.email);
+      // Other payments may remain: then it's still part-paid, not back to unpaid.
+      const left = Math.max(0, cents(inv.amountPaid) - cents(p.amount));
+      await update("invoices", inv.id, { amountPaid: dollars(left), paidAt: null, status: left > 0 ? "partial" : inv.sentAt ? "sent" : "draft", updatedAt: now() });
+      await activity(inv.id, "payment_removed", { amount: p.amount, method: p.method, reference: p.reference }, res.locals.user.email);
     }); res.sendStatus(204);
+  });
+  // Fix how a recorded payment was received (e.g. cash that was really Zelle), its date, reference or note.
+  // The amount isn't editable: remove the payment and record it again so the balance is recomputed.
+  app.patch("/api/payments/:id", async (req, res) => {
+    const d = paymentEditSchema.parse(req.body ?? {});
+    const updated = await db.tx(async () => {
+      const id = Number(req.params.id);
+      const p = Number.isSafeInteger(id) ? (await rows("payments", "id=?", id))[0] : undefined;
+      if (!p) fail(404, "Payment not found");
+      if (p.provider === "stripe") fail(409, "Card payments made online come from Stripe and can't be edited here.");
+      const inv = await invoice(p.invoiceId);
+      if (inv.status === "canceled") fail(409, "This invoice is void, so its payments can't change.");
+      const changes: Record<string, any> = {};
+      for (const k of ["method", "paidDate", "reference", "note"] as const) if (d[k] !== undefined && d[k] !== p[k]) changes[k] = d[k];
+      if (!Object.keys(changes).length) return p;
+      await update("payments", p.id, changes);
+      await activity(inv.id, "payment_edited", { amount: p.amount, from: Object.fromEntries(Object.keys(changes).map(k => [k, p[k]])), to: changes }, res.locals.user.email);
+      return one("payments", p.id);
+    });
+    res.json(updated);
   });
   app.post("/api/invoices/:id/cancel-checkout", async (req, res) => {
     const inv = await invoice(Number(req.params.id)), client = stripe();

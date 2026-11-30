@@ -13,7 +13,7 @@ import { InvoicePreview } from "@/pages/public-invoice";
 import { formatMoney, businessDate } from "@/lib/format";
 import { DeleteInvoiceDialog, pendingDelete } from "@/components/invoices/delete-invoice-dialog";
 import { InvoicePhotos } from "@/components/invoices/invoice-photos";
-import { ArrowLeft, Send, Printer, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Send, Printer, Plus, Trash2, Pencil } from "lucide-react";
 
 const methods = [["cash", "Cash"], ["check", "Check"], ["venmo", "Venmo"], ["zelle", "Zelle"], ["bank_transfer", "Bank transfer"], ["manual_card", "Card processed manually"], ["other", "Other"]].map(([value, label]) => ({ value, label }));
 export default function InvoiceDetailPage() {
@@ -21,6 +21,7 @@ export default function InvoiceDetailPage() {
   const endpoint = `/api/invoices/${id}`;
   const [modal, setModal] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [send, setSend] = useState<any>({}), [payment, setPayment] = useState<any>({});
+  const [editPay, setEditPay] = useState<any>({}), [confirmRemove, setConfirmRemove] = useState(false);
   const [deleting, setDeleting] = useState(() => pendingDelete.id === id);
   useEffect(() => { pendingDelete.id = ""; }, []);
   const { data: inv, error: loadError } = useQuery<any>({ queryKey: ["/api/invoices", Number(id)], queryFn: async () => (await apiRequest("GET", endpoint)).json(), staleTime: 0 });
@@ -33,6 +34,11 @@ export default function InvoiceDetailPage() {
   const action = async (path: string, payload?: any) => {
     setBusy(true); setError("");
     try { await apiRequest("POST", path, payload); refresh(); setModal(""); if (path.endsWith("/send")) setSend({}); }
+    catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
+  const changePayment = async (method: "PATCH" | "DELETE", payload?: any) => {
+    setBusy(true); setError("");
+    try { await apiRequest(method, `/api/payments/${editPay.id}`, payload); refresh(); setModal(""); }
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   if (loadError) return <p className="p-6 text-destructive">{(loadError as Error).message}</p>;
@@ -73,12 +79,14 @@ export default function InvoiceDetailPage() {
     <InvoicePhotos invoiceId={inv.id} readOnly={inv.status === "canceled"} />
     <Card><CardHeader><CardTitle className="text-base">Payment history</CardTitle></CardHeader><CardContent className="space-y-3">
       {!payments.length && <p className="text-sm text-muted-foreground">No payments recorded. Cash, check, Venmo, Zelle and other methods are still welcome.</p>}
-      {payments.map(p => <div key={p.id} className="border rounded-md p-3 text-sm"><div className="flex justify-between"><span className="capitalize">{p.method.replaceAll("_", " ")}</span><strong>{formatMoney(p.amount)}</strong></div><p className="text-xs text-muted-foreground">{p.paidDate} · {p.provider || "manual"} · {p.reference || p.providerTransactionId || "No reference"}</p>{p.note && <p className="text-xs mt-2">Internal: {p.note}</p>}</div>)}
+      {payments.map(p => <div key={p.id} className="border rounded-md p-3 text-sm" data-testid={`payment-${p.id}`}><div className="flex items-center justify-between gap-2"><span className="capitalize">{p.method.replaceAll("_", " ")}</span><span className="flex items-center gap-2"><strong>{formatMoney(p.amount)}</strong>
+        {p.provider !== "stripe" && inv.status !== "canceled" && <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => { setEditPay({ id: p.id, amount: p.amount, method: p.method, paidDate: p.paidDate, reference: p.reference ?? "", note: p.note ?? "" }); setConfirmRemove(false); setError(""); setModal("editPayment"); }} data-testid={`button-edit-payment-${p.id}`}><Pencil className="h-3.5 w-3.5" />Edit</Button>}</span></div>
+        <p className="text-xs text-muted-foreground">{p.paidDate} · {p.provider || "manual"} · {p.reference || p.providerTransactionId || "No reference"}</p>{p.note && <p className="text-xs mt-2">Internal: {p.note}</p>}</div>)}
       {config?.stripe && <Button variant="outline" size="sm" disabled={busy} onClick={() => action(`${endpoint}/cancel-checkout`)}>Cancel / reconcile active online checkout</Button>}
     </CardContent></Card>
     <Card><CardHeader><CardTitle className="text-base">Invoice activity</CardTitle></CardHeader><CardContent className="space-y-4">
       {!history.length && <p className="text-sm text-muted-foreground">Historical invoice. Activity tracking starts with this upgrade.</p>}
-      {history.map(h => { const d = JSON.parse(h.details); return <div key={h.id} className="text-sm border-b pb-3"><p className="capitalize font-medium">{h.activityType.replaceAll("_", " ")}</p><p className="text-xs text-muted-foreground">{new Date(h.createdAt).toLocaleString()} · {h.actor}</p>{d.recipient && <p className="text-xs mt-1">To: {d.recipient} {d.subject && `· ${d.subject}`}</p>}{d.message && <p className="text-xs whitespace-pre-wrap mt-1">{d.message}</p>}{d.amount != null && <p className="text-xs">{formatMoney(d.amount)}</p>}</div>; })}
+      {history.map(h => { const d = JSON.parse(h.details); return <div key={h.id} className="text-sm border-b pb-3"><p className="capitalize font-medium">{h.activityType.replaceAll("_", " ")}</p><p className="text-xs text-muted-foreground">{new Date(h.createdAt).toLocaleString()} · {h.actor}</p>{d.recipient && <p className="text-xs mt-1">To: {d.recipient} {d.subject && `· ${d.subject}`}</p>}{d.message && <p className="text-xs whitespace-pre-wrap mt-1">{d.message}</p>}{d.amount != null && <p className="text-xs">{formatMoney(d.amount)}</p>}{d.from && d.to && Object.keys(d.to).map(k => <p key={k} className="text-xs">{({ method: "Method", paidDate: "Date", reference: "Reference", note: "Note" } as any)[k] ?? k}: {String(d.from[k] || "none").replaceAll("_", " ")} → {String(d.to[k] || "none").replaceAll("_", " ")}</p>)}</div>; })}
     </CardContent></Card>
     <div className="flex flex-wrap gap-2 border-t pt-4">
       {!inv.amountPaid && inv.status !== "canceled" && <Button variant="ghost" onClick={() => { setError(""); setModal("void"); }}>Void / cancel invoice</Button>}
@@ -88,8 +96,8 @@ export default function InvoiceDetailPage() {
       itemCount={items.length} payments={payments} onVoidInstead={!inv.amountPaid && inv.status !== "canceled" ? () => { setError(""); setModal("void"); } : undefined} />
     {error && !modal && <p role="alert" className="text-destructive text-sm">{error}</p>}
     <Dialog open={!!modal} onOpenChange={v => !v && !busy && setModal("")}><DialogContent className={modal === "preview" || modal === "send" ? "max-w-3xl max-h-[90vh] overflow-y-auto" : "max-w-lg max-h-[90vh] overflow-y-auto"}>
-      <DialogHeader><DialogTitle>{modal === "send" ? "Review & send invoice" : modal === "payment" ? "Record Payment" : modal === "void" ? "Void this invoice?" : "Client invoice preview"}</DialogTitle>
-        <DialogDescription>{modal === "send" ? "Confirm the recipient and complete message before sending." : modal === "payment" ? "Record a payment already received outside online checkout." : modal === "void" ? "This cancels the invoice and disables its payment link. History is retained." : "Download the invoice as a PDF to send or keep."}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{modal === "send" ? "Review & send invoice" : modal === "payment" ? "Record Payment" : modal === "editPayment" ? "Edit payment" : modal === "void" ? "Void this invoice?" : "Client invoice preview"}</DialogTitle>
+        <DialogDescription>{modal === "send" ? "Confirm the recipient and complete message before sending." : modal === "payment" ? "Record a payment already received outside online checkout." : modal === "editPayment" ? "Fix how or when this payment was received. Changes are noted in the invoice history." : modal === "void" ? "This cancels the invoice and disables its payment link. History is retained." : "Download the invoice as a PDF to send or keep."}</DialogDescription></DialogHeader>
       {modal === "preview" && <InvoicePreview invoiceId={inv.id} invoiceNumber={inv.invoiceNumber} />}
       {modal === "send" && <form className="space-y-4" onSubmit={async e => { e.preventDefault(); await action(`${endpoint}/send`, send); }}>
         {send.locked && <p className="text-sm rounded-md border p-3">A previous send has an uncertain result. Review the original message and retry it unchanged to avoid duplicate emails.</p>}
@@ -108,6 +116,20 @@ export default function InvoiceDetailPage() {
         <Field label="Reference / check number"><Input aria-label="Payment reference" value={payment.reference} onChange={e => setPayment({ ...payment, reference: e.target.value })} /></Field>
         <Field label="Internal payment note"><Textarea aria-label="Payment note" value={payment.note} onChange={e => setPayment({ ...payment, note: e.target.value })} /></Field>
         <Button type="submit" disabled={busy}>{busy ? "Recording…" : "Record received payment"}</Button>
+      </form>}
+      {modal === "editPayment" && <form className="space-y-4" onSubmit={e => { e.preventDefault(); changePayment("PATCH", { method: editPay.method, paidDate: editPay.paidDate, reference: editPay.reference, note: editPay.note }); }}>
+        <p className="text-sm">Payment of <strong>{formatMoney(editPay.amount)}</strong></p>
+        <Field label="Payment method"><Choice label="Payment method" value={editPay.method} options={methods} onChange={v => setEditPay({ ...editPay, method: v })} /></Field>
+        <Field label="Payment date"><Input aria-label="Payment date" type="date" required value={editPay.paidDate} onChange={e => setEditPay({ ...editPay, paidDate: e.target.value })} /></Field>
+        <Field label="Reference / check number"><Input aria-label="Payment reference" value={editPay.reference} onChange={e => setEditPay({ ...editPay, reference: e.target.value })} /></Field>
+        <Field label="Internal payment note"><Textarea aria-label="Payment note" value={editPay.note} onChange={e => setEditPay({ ...editPay, note: e.target.value })} /></Field>
+        <p className="text-xs text-muted-foreground">Wrong amount? Remove this payment and record it again.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {confirmRemove
+            ? <Button type="button" variant="destructive" disabled={busy} onClick={() => changePayment("DELETE")} data-testid="button-confirm-remove-payment">Yes, remove {formatMoney(editPay.amount)}</Button>
+            : <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirmRemove(true)}>Remove payment</Button>}
+          <Button type="submit" disabled={busy} data-testid="button-save-payment">{busy ? "Saving…" : "Save changes"}</Button>
+        </div>
       </form>}
       {modal === "void" && <Button variant="destructive" disabled={busy} onClick={() => action(`${endpoint}/void`)}>Confirm void invoice</Button>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
