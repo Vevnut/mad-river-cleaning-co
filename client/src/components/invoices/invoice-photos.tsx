@@ -16,9 +16,9 @@ import {
 type Photo = { id: number; originalName: string; note: string };
 
 // Keep in step with MAX_INVOICE_PHOTOS in server/invoice-photos.ts.
-const MAX_PHOTOS = 6;
+const MAX_PHOTOS = 12;
 // Smaller than job photos: these travel inside the PDF, which has a size limit.
-const MAX_EDGE = 1400;
+const MAX_EDGE = 1200;
 // Keep in step with MAX_INVOICE_PHOTO_NOTE in server/invoice-photos.ts.
 const MAX_NOTE = 200;
 
@@ -52,7 +52,7 @@ export function InvoicePhotos({ invoiceId, readOnly }: { invoiceId: number; read
     let saved = 0;
     for (const file of list) {
       try {
-        const blob = await toJpeg(file, MAX_EDGE);
+        const blob = await toJpeg(file, MAX_EDGE, 0.75);
         const res = await fetch(apiUrl(`${endpoint}?name=${encodeURIComponent(file.name)}`), {
           method: "POST", headers: { ...authHeaders(), "Content-Type": "image/jpeg" } as HeadersInit, body: blob,
         });

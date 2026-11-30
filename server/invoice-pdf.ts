@@ -261,17 +261,21 @@ export function renderInvoicePdf(opts: {
 
   // Attached photos on their own page: every photo in the same size frame, whatever its shape,
   // so a mix of wide and tall shots still lines up. Notes sit underneath as captions.
+  // Six to a page (three rows of two); more photos carry on to further pages at the same size.
   if (opts.photos?.length) {
-    const photos = opts.photos, pad = 14, top = M + 34, single = photos.length === 1;
-    const rows = Math.ceil(photos.length / 2), cw = single ? W : (W - pad) / 2;
+    const photos = opts.photos, pad = 14, top = M + 34, single = photos.length === 1, perPage = 6;
+    const rows = Math.ceil(Math.min(photos.length, perPage) / 2), cw = single ? W : (W - pad) / 2;
     // Room for the longest note, so no caption is cut off. The frames give up the space.
     const noteH = Math.max(0, ...photos.map(p => (p.note ? measure(p.note, cw - 4, 9) + 12 : 0)));
     const frameH = Math.min(cw * 0.75, (BOTTOM - top - (rows - 1) * pad) / rows - noteH);
-    newPage();
-    text("PHOTOS", M, M, { size: 11, bold: true, color: NAVY_DARK, characterSpacing: 0.8 });
-    text(`${kind} ${inv.invoiceNumber}`, M, M + 2, { size: 9, color: MUTED, width: W, align: "right" });
-    doc.moveTo(M, M + 20).lineTo(M + W, M + 20).lineWidth(1.6).stroke(GREEN);
-    photos.forEach((photo, i) => {
+    photos.forEach((photo, n) => {
+      const i = n % perPage;
+      if (i === 0) {
+        newPage();
+        text(n ? "PHOTOS (CONTINUED)" : "PHOTOS", M, M, { size: 11, bold: true, color: NAVY_DARK, characterSpacing: 0.8 });
+        text(`${kind} ${inv.invoiceNumber}`, M, M + 2, { size: 9, color: MUTED, width: W, align: "right" });
+        doc.moveTo(M, M + 20).lineTo(M + W, M + 20).lineWidth(1.6).stroke(GREEN);
+      }
       const x = M + (i % 2) * (cw + pad), py = top + Math.floor(i / 2) * (frameH + noteH + pad);
       doc.save();
       doc.roundedRect(x, py, cw, frameH, 6).clip();

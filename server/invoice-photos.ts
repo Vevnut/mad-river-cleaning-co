@@ -14,7 +14,7 @@ import { photoUpload } from "./job-photos";
  * A Vercel response is capped at 4.5 MB and the PDF and preview carry the photos inside them,
  * so the limits are per invoice, not per photo. 3 MB stays under the cap even as base64 in the HTML.
  */
-export const MAX_INVOICE_PHOTOS = 6;
+export const MAX_INVOICE_PHOTOS = 12;
 export const MAX_INVOICE_PHOTO_BYTES = 3 * 1024 * 1024;
 // Short enough to sit under a photo on the PDF as a caption.
 export const MAX_INVOICE_PHOTO_NOTE = 200;

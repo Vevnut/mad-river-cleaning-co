@@ -2,7 +2,7 @@
 const MAX_EDGE = 2000;
 
 /** Decode, downscale and re-encode as JPEG. Re-encoding also drops location data. */
-export async function toJpeg(file: File, maxEdge = MAX_EDGE): Promise<Blob> {
+export async function toJpeg(file: File, maxEdge = MAX_EDGE, quality = 0.85): Promise<Blob> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -17,7 +17,7 @@ export async function toJpeg(file: File, maxEdge = MAX_EDGE): Promise<Blob> {
     canvas.height = Math.round(img.naturalHeight * scale);
     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(b => (b ? resolve(b) : reject(new Error(`Couldn't process ${file.name}.`))), "image/jpeg", 0.85));
+      canvas.toBlob(b => (b ? resolve(b) : reject(new Error(`Couldn't process ${file.name}.`))), "image/jpeg", quality));
   } finally {
     URL.revokeObjectURL(url);
   }
