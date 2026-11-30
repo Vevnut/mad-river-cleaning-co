@@ -259,30 +259,33 @@ export function renderInvoicePdf(opts: {
   text(quote ? `Thank you for your business. This quote is valid until ${date(inv.dueDate)}.` : business.invoiceFooterNote || "", M, y + 12, { size: 9, bold: true, color: NAVY_DARK, width: W - 200 });
   text(right, M + W - 190, y + 12, { size: 9, color: "#5b6774", width: 190, align: "right" });
 
-  // Attached photos on their own page: every photo in the same size frame, whatever its shape,
+  // Attached photos, six to a page: every photo in the same size frame, whatever its shape,
   // so a mix of wide and tall shots still lines up. Notes sit underneath as captions.
   if (opts.photos?.length) {
-    const photos = opts.photos, pad = 14, top = M + 34, single = photos.length === 1;
-    const rows = Math.ceil(photos.length / 2), cw = single ? W : (W - pad) / 2;
-    // Room for the longest note, so no caption is cut off. The frames give up the space.
-    const noteH = Math.max(0, ...photos.map(p => (p.note ? measure(p.note, cw - 4, 9) + 12 : 0)));
-    const frameH = Math.min(cw * 0.75, (BOTTOM - top - (rows - 1) * pad) / rows - noteH);
-    newPage();
-    text("PHOTOS", M, M, { size: 11, bold: true, color: NAVY_DARK, characterSpacing: 0.8 });
-    text(`${kind} ${inv.invoiceNumber}`, M, M + 2, { size: 9, color: MUTED, width: W, align: "right" });
-    doc.moveTo(M, M + 20).lineTo(M + W, M + 20).lineWidth(1.6).stroke(GREEN);
-    photos.forEach((photo, i) => {
-      const x = M + (i % 2) * (cw + pad), py = top + Math.floor(i / 2) * (frameH + noteH + pad);
-      doc.save();
-      doc.roundedRect(x, py, cw, frameH, 6).clip();
-      doc.rect(x, py, cw, frameH).fill(PANEL);
-      // One unreadable image must not cost the customer the whole PDF.
-      try { doc.image(photo.bytes, x, py, { fit: [cw, frameH], align: "center", valign: "center" }); }
-      catch (err) { console.error(`Invoice ${inv.invoiceNumber}: couldn't place a photo in the PDF.`, err); }
-      doc.restore();
-      doc.roundedRect(x, py, cw, frameH, 6).lineWidth(0.8).stroke(LINE);
-      if (photo.note) text(photo.note, x + 2, py + frameH + 7, { size: 9, color: "#34404c", width: cw - 4 });
-    });
+    const all = opts.photos, pad = 14, top = M + 34, PER_PAGE = 6;
+    for (let start = 0; start < all.length; start += PER_PAGE) {
+      const photos = all.slice(start, start + PER_PAGE), single = all.length === 1;
+      const rows = Math.ceil(photos.length / 2), cw = single ? W : (W - pad) / 2;
+      // Room for the longest note on this page, so no caption is cut off. The frames give up the space.
+      const noteH = Math.max(0, ...photos.map(p => (p.note ? measure(p.note, cw - 4, 9) + 12 : 0)));
+      const frameH = Math.min(cw * 0.75, (BOTTOM - top - (rows - 1) * pad) / rows - noteH);
+      newPage();
+      text("PHOTOS", M, M, { size: 11, bold: true, color: NAVY_DARK, characterSpacing: 0.8 });
+      text(`${kind} ${inv.invoiceNumber}`, M, M + 2, { size: 9, color: MUTED, width: W, align: "right" });
+      doc.moveTo(M, M + 20).lineTo(M + W, M + 20).lineWidth(1.6).stroke(GREEN);
+      photos.forEach((photo, i) => {
+        const x = M + (i % 2) * (cw + pad), py = top + Math.floor(i / 2) * (frameH + noteH + pad);
+        doc.save();
+        doc.roundedRect(x, py, cw, frameH, 6).clip();
+        doc.rect(x, py, cw, frameH).fill(PANEL);
+        // One unreadable image must not cost the customer the whole PDF.
+        try { doc.image(photo.bytes, x, py, { fit: [cw, frameH], align: "center", valign: "center" }); }
+        catch (err) { console.error(`Invoice ${inv.invoiceNumber}: couldn't place a photo in the PDF.`, err); }
+        doc.restore();
+        doc.roundedRect(x, py, cw, frameH, 6).lineWidth(0.8).stroke(LINE);
+        if (photo.note) text(photo.note, x + 2, py + frameH + 7, { size: 9, color: "#34404c", width: cw - 4 });
+      });
+    }
   }
 
   // Page numbers when an invoice runs past one page.

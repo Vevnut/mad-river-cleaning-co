@@ -106,7 +106,12 @@ try {
   // Limits.
   for (let i = 1; i < MAX_INVOICE_PHOTOS; i++) assert.equal((await upload(a.id, jpeg)).status, 201);
   const over = await upload(a.id, jpeg);
-  check("a seventh photo is refused with a clear message", over.status === 400 && JSON.parse(over.text).message.includes("Remove one"));
+  check("a photo past the limit is refused with a clear message", over.status === 400 && JSON.parse(over.text).message.includes("Remove one"));
+  check("a full invoice's PDF still renders, with the photos spread over pages", await (async () => {
+    const pdf = (await call("GET", `/api/public/invoices/${tokenA}/pdf`)).bytes;
+    const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
+    return pdf.subarray(0, 4).toString() === "%PDF" && pages >= 3;
+  })());
   check("the padded fixture is still a real JPEG", (await upload(b.id, padded(64))).status === 201);
   check("one photo can't push an invoice past the size limit", (await upload(b.id, padded(3200))).status === 400);
   const filesBefore = stored();
