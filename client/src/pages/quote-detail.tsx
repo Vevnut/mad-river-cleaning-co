@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Copy, Send, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, Mail, Send, X } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Field, Choice } from "@/components/billing-fields";
 import { InvoicePdfButtons } from "@/components/invoice-pdf-buttons";
 import { QuoteSections } from "@/components/quote-sections";
 import { StatusBadge } from "@/components/status-badge";
+import { EmailQuoteDialog } from "@/components/email-quote-dialog";
 import { businessDate, formatDate, formatMoney } from "@/lib/format";
 import { pricedServices } from "@/lib/quote-services";
 
@@ -23,6 +24,8 @@ export default function QuoteDetailPage() {
   const endpoint = `/api/quotes/${id}`;
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [copied, setCopied] = useState(false);
   const [modal, setModal] = useState<"" | "invoice" | "job">(""), [picks, setPicks] = useState<Record<string, Pick>>({});
+  const [emailing, setEmailing] = useState(false);
+  const { data: settings } = useQuery<any>({ queryKey: ["/api/settings"] });
   const [job, setJob] = useState<any>({ scheduledDate: businessDate(1), scheduledTime: "09:00", durationMinutes: 120, jobType: "one_time", propertyId: null });
   const requestKey = useRef(crypto.randomUUID());
   const { data: q, error: loadError } = useQuery<any>({ queryKey: ["/api/quotes", Number(id)], queryFn: async () => (await apiRequest("GET", endpoint)).json(), staleTime: 0 });
@@ -34,6 +37,7 @@ export default function QuoteDetailPage() {
     try { await fn(); refresh(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const post = (path: string, body: any = {}) => run(async () => { await apiRequest("POST", `${endpoint}/${path}`, body); });
+  const email = () => q.status === "draft" ? run(async () => { await apiRequest("POST", `${endpoint}/send`, {}); setEmailing(true); }) : setEmailing(true);
   const copy = async () => { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); };
 
   if (loadError) return <p className="p-6 text-destructive">{(loadError as Error).message}</p>;
@@ -59,6 +63,7 @@ export default function QuoteDetailPage() {
 
     <div className="flex flex-wrap gap-2">
       {q.status === "draft" && <Button disabled={busy} onClick={() => post("send")} data-testid="button-send-quote"><Send className="h-4 w-4 mr-2" />Send Quote</Button>}
+      {(q.status === "draft" || q.status === "sent") && <Button variant={q.status === "draft" ? "outline" : "default"} disabled={busy} onClick={email} data-testid="button-email-quote"><Mail className="h-4 w-4 mr-2" />Email quote</Button>}
       {(q.status === "sent" || q.status === "expired") && <Button variant="outline" onClick={copy} data-testid="button-copy-quote-link">{copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}{copied ? "Copied" : "Copy customer link"}</Button>}
       {(open || q.status === "declined") && <Link href={`/quotes/${id}/edit`}><Button variant="outline">Edit quote</Button></Link>}
       {open && <><Button variant="outline" disabled={busy} onClick={() => post("respond", { decision: "accept" })} data-testid="button-mark-accepted">Mark accepted</Button><Button variant="outline" disabled={busy} onClick={() => post("respond", { decision: "decline" })}>Mark declined</Button></>}
@@ -69,7 +74,8 @@ export default function QuoteDetailPage() {
         {q.jobId && <Link href={`/jobs/${q.jobId}`}><Button variant="ghost">Latest job</Button></Link>}
       </>}
     </div>
-    {q.status === "sent" && <div className="space-y-2"><p className="text-sm text-muted-foreground">Text or email the customer this link. They can view the quote and accept or decline it there.</p><Input readOnly aria-label="Customer link" value={link} onFocus={e => e.target.select()} data-testid="input-quote-link" /></div>}
+    {q.status === "sent" && <div className="space-y-2"><p className="text-sm text-muted-foreground">Email the quote, or text the customer this link. They can view the quote and accept or decline it there.</p><Input readOnly aria-label="Customer link" value={link} onFocus={e => e.target.select()} data-testid="input-quote-link" /></div>}
+    <EmailQuoteDialog quote={q} link={link} business={settings} open={emailing} onOpenChange={setEmailing} />
     {q.status === "expired" && <p className="text-sm text-muted-foreground">The valid-until date has passed, so the customer can't accept it. Edit the date, then send it again.</p>}
     {q.status === "accepted" && <p className="text-sm text-muted-foreground">These rates are agreed. Create an invoice or job each time work comes up.</p>}
 

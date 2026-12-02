@@ -71,6 +71,8 @@ async function details(q: any) {
   const customer = await customerOf(q.customerId);
   return {
     ...q, sections: sectionsOf(q), status: shownStatus(q), customerName: customer ? customer.companyName || customer.name : q.prospectCompany || q.prospectName,
+    // Where to email it: the customer's address, or the prospect's.
+    customerEmail: (customer ? customer.email : q.prospectEmail) || "",
     isProspect: !q.customerId, activity: await rows("quote_activity", "quote_id=? ORDER BY id DESC", q.id),
   };
 }
