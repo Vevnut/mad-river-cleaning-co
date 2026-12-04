@@ -1,6 +1,7 @@
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { CheckCircle2, ChevronRight, Clock, History, ListChecks, MapPin, Navigation, RefreshCw } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Clock, History, ListChecks, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +11,80 @@ import { formatMoney } from "@/lib/format";
 import { type CleanerJobSummary, type CleanerMe, LIVE, formatDay, formatTime, jobTypeLabel, mapsUrl } from "@/lib/cleaner";
 
 const open = (j: CleanerJobSummary) => j.status === "scheduled" || j.status === "in_progress";
+
+// Business dates are YYYY-MM-DD strings; do the date math at noon UTC so no time zone can shift a day.
+const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+const mondayOf = (day: string) => shift(day, -((weekday(day) + 6) % 7));
+const PAST_DAYS = 14, AHEAD_DAYS = 60; // the window /api/cleaner/jobs returns
+
+/**
+ * A Monday-to-Sunday strip of the cleaner's jobs: dots for each job (filled = still to do,
+ * green = done), tap a day to list its jobs, arrows for other weeks. Opens on today.
+ */
+function WeekView({ jobs, today }: { jobs: CleanerJobSummary[]; today: string }) {
+  const [selected, setSelected] = useState(today);
+  const [monday, setMonday] = useState(() => mondayOf(today));
+  const days = Array.from({ length: 7 }, (_, i) => shift(monday, i));
+  const byDay = useMemo(() => {
+    const m = new Map<string, CleanerJobSummary[]>();
+    for (const j of jobs) m.set(j.scheduledDate, [...(m.get(j.scheduledDate) ?? []), j]);
+    return m;
+  }, [jobs]);
+  const first = mondayOf(shift(today, -PAST_DAYS)), last = mondayOf(shift(today, AHEAD_DAYS));
+  const go = (weeks: number) => {
+    const m = shift(monday, weeks * 7);
+    setMonday(m);
+    // Land on today in this week, else its first day with work, else Monday.
+    const inWeek = Array.from({ length: 7 }, (_, i) => shift(m, i));
+    setSelected(inWeek.includes(today) ? today : inWeek.find(d => byDay.get(d)?.length) ?? m);
+  };
+  const weekCount = days.reduce((n, d) => n + (byDay.get(d)?.filter(open).length ?? 0), 0);
+  const list = byDay.get(selected) ?? [];
+  const label = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+
+  return (
+    <section className="space-y-3" data-testid="cleaner-week">
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="ghost" size="icon" className="h-9 w-9" disabled={monday <= first} onClick={() => go(-1)} aria-label="Previous week" data-testid="button-week-prev"><ChevronLeft className="h-4 w-4" /></Button>
+        <div className="text-center">
+          <p className="text-sm font-semibold">{monday === mondayOf(today) ? "This week" : `Week of ${label(monday)}`}</p>
+          <p className="text-xs text-muted-foreground">{label(days[0])} – {label(days[6])} · {weekCount ? `${weekCount} job${weekCount === 1 ? "" : "s"} to do` : "nothing to do"}</p>
+        </div>
+        <Button variant="ghost" size="icon" className="h-9 w-9" disabled={monday >= last} onClick={() => go(1)} aria-label="Next week" data-testid="button-week-next"><ChevronRight className="h-4 w-4" /></Button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Days this week">
+        {days.map(d => {
+          const dayJobs = byDay.get(d) ?? [];
+          const isSel = d === selected, isToday = d === today;
+          return (
+            <button key={d} role="tab" aria-selected={isSel} onClick={() => setSelected(d)} data-testid={`button-week-day-${d}`}
+              aria-label={`${formatDay(d)}, ${dayJobs.length} job${dayJobs.length === 1 ? "" : "s"}`}
+              className={`flex min-h-[4.25rem] flex-col items-center justify-start gap-1 rounded-lg border py-2 transition-colors ${isSel ? "border-primary bg-primary text-primary-foreground" : isToday ? "border-primary/60 bg-primary/10" : "border-border bg-card hover:bg-accent"} ${d < today && !isSel ? "opacity-60" : ""}`}>
+              <span className={`text-[10px] font-medium uppercase tracking-wide ${isSel ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                {new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" }).slice(0, 2)}
+              </span>
+              <span className="text-base font-semibold leading-none">{Number(d.slice(8))}</span>
+              <span className="flex h-2 items-center gap-0.5" aria-hidden>
+                {dayJobs.slice(0, 3).map(j => <span key={j.id} className={`h-1.5 w-1.5 rounded-full ${open(j) ? (isSel ? "bg-primary-foreground" : "bg-primary") : (isSel ? "bg-primary-foreground/45" : "bg-status-completed")}`} />)}
+                {dayJobs.length > 3 && <span className={`text-[9px] font-bold leading-none ${isSel ? "" : "text-primary"}`}>+</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2" role="tabpanel">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          {selected === today ? "Today" : formatDay(selected)}{list.length > 0 && ` · ${list.length} job${list.length === 1 ? "" : "s"}`}
+        </h2>
+        {list.length ? list.map(j => <JobCard key={j.id} job={j} />)
+          : <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">No jobs {selected === today ? "today" : "this day"}.</p>}
+      </div>
+    </section>
+  );
+}
 
 function Progress({ job }: { job: CleanerJobSummary }) {
   if (!job.checklist.total) return null;
@@ -77,23 +152,11 @@ function JobCard({ job }: { job: CleanerJobSummary }) {
   );
 }
 
-function Group({ title, jobs, empty }: { title: string; jobs: CleanerJobSummary[]; empty?: string }) {
-  if (!jobs.length && !empty) return null;
-  return (
-    <section className="space-y-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}{jobs.length > 0 && ` · ${jobs.length}`}</h2>
-      {jobs.length ? jobs.map(j => <JobCard key={j.id} job={j} />) : <p className="text-sm text-muted-foreground">{empty}</p>}
-    </section>
-  );
-}
-
 export default function CleanerJobsPage() {
   const { data: me } = useQuery<CleanerMe>({ queryKey: ["/api/cleaner/me"], ...LIVE });
   const { data, isLoading, isFetching, refetch, dataUpdatedAt } = useQuery<{ today: string; jobs: CleanerJobSummary[] }>({ queryKey: ["/api/cleaner/jobs"], ...LIVE });
   const jobs = data?.jobs ?? [], today = data?.today ?? "";
   const next = jobs.find(j => j.scheduledDate >= today && open(j));
-  const todays = jobs.filter(j => j.scheduledDate === today && j.id !== next?.id);
-  const later = jobs.filter(j => j.scheduledDate > today && j.id !== next?.id);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4">
@@ -117,9 +180,7 @@ export default function CleanerJobsPage() {
           {next ? <NextUp job={next} today={today} /> : (
             <Card><CardContent className="p-4 text-sm text-muted-foreground">You're all caught up. New jobs show here as soon as the office assigns them.</CardContent></Card>
           )}
-          <Group title="Also today" jobs={todays} />
-          <Group title="Coming up" jobs={later} empty={next ? undefined : "Nothing else scheduled yet."} />
-          <Group title="Earlier" jobs={jobs.filter(j => j.scheduledDate < today).reverse()} />
+          {today && <WeekView jobs={jobs} today={today} />}
         </>
       )}
 
