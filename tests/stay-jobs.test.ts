@@ -123,7 +123,10 @@ try {
   const blocked = await call(a, "POST", `/api/cleaner/jobs/${cj.id}/complete`);
   check("they can't complete it with a required item unticked", blocked.status === 409 && blocked.body.message.includes("New first step"));
   await call(a, "PATCH", `/api/cleaner/jobs/${cj.id}/checklist/${view.checklistItems[0].id}`, { isCompleted: true });
-  check("once it's ticked, they can", (await call(a, "POST", `/api/cleaner/jobs/${cj.id}/complete`)).body.status === "completed");
+  const stillBlocked = await call(a, "POST", `/api/cleaner/jobs/${cj.id}/complete`);
+  check("ticked, but still no final photo: blocked", stillBlocked.status === 409 && stillBlocked.body.message.includes("Final Walkthrough"));
+  await db.run("INSERT INTO job_photos (job_id,section,file_name,original_name,size,created_at,created_by) VALUES (?,?,?,?,?,?,?)", cj.id, "final_walkthrough", `final-${cj.id}-${Date.now()}.jpg`, "final.jpg", 1, new Date().toISOString(), "test");
+  check("with the required items and a final photo, they can", (await call(a, "POST", `/api/cleaner/jobs/${cj.id}/complete`)).body.status === "completed");
   const extra = await call(owner, "POST", "/api/checklist-items", { jobId: cj.id, label: "One-off: water the plants", isCompleted: false, sortOrder: 5 });
   check("the office can add an item to a single job", extra.status === 201);
   check("and make it required", (await call(owner, "PATCH", `/api/checklist-items/${extra.body.id}`, { required: true })).body.required === true);

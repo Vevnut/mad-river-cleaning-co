@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, MessageSquareWarning, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
-import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN, daysBetween, upkeepState } from "@shared/upkeep";
+import { daysBetween, upkeepState } from "@shared/upkeep";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,9 +25,11 @@ const ago = (last: string | undefined, today: string) => {
 export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; today: string; send: Send; busy: boolean }) {
   const [showAll, setShowAll] = useState(job.jobType === "deep_clean");
   const u = job.upkeep;
-  const isDue = (key: string) => ["due", "never"].includes(upkeepState(u.lastDone[key], today));
-  const tasks = DEEP_CLEAN_TASKS.filter(t => showAll || isDue(t.key) || u.thisJob[t.key]);
-  const ticked = DEEP_CLEAN_TASKS.filter(t => u.thisJob[t.key]).length;
+  const deep = u.tasks.filter(t => t.kind === "deep"), drain = u.tasks.find(t => t.kind === "hot_tub");
+  const dueDays = (key: string) => u.tasks.find(t => t.key === key)?.dueDays;
+  const isDue = (key: string) => ["due", "never"].includes(upkeepState(u.lastDone[key], today, dueDays(key)));
+  const tasks = deep.filter(t => showAll || isDue(t.key) || u.thisJob[t.key]);
+  const ticked = deep.filter(t => u.thisJob[t.key]).length;
   const row = (key: string, label: string) => {
     const on = !!u.thisJob[key], locked = on && !u.thisJob[key].mine;
     return <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1" data-testid={`cleaner-upkeep-${key}`}>
@@ -38,9 +40,9 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
     </label>;
   };
   return <>
-    {u.hasHotTub && <Section icon={<Waves className="h-4 w-4 text-primary" />} title="Hot tub" testId="cleaner-hot-tub">
+    {u.hasHotTub && drain && <Section icon={<Waves className="h-4 w-4 text-primary" />} title="Hot tub" testId="cleaner-hot-tub">
       <p className="text-muted-foreground">Tick this only when you did a full drain & refill. Regular chemicals and filter don't count.</p>
-      {row(HOT_TUB_DRAIN.key, HOT_TUB_DRAIN.label)}
+      {row(drain.key, drain.label)}
     </Section>}
     <Section icon={<Sparkles className="h-4 w-4 text-primary" />} title={`Deep cleaning${ticked ? ` · ${ticked} done` : ""}`} testId="cleaner-deep-clean">
       {!tasks.length ? <p className="text-muted-foreground">Nothing is due at this house. Tap "Show all tasks" if you did any extra.</p> : tasks.map(t => row(t.key, t.label))}

@@ -122,6 +122,7 @@ try {
   const first = j.startedAt;
   j = (await call(a, "POST", `/api/cleaner/jobs/${annJob}/start`)).body;
   check("starting again keeps the first start time", j.startedAt === first);
+  await db.run("INSERT INTO job_photos (job_id,section,file_name,original_name,size,created_at,created_by) VALUES (?,?,?,?,?,?,?)", annJob, "final_walkthrough", `final-${annJob}-${Date.now()}.jpg`, "final.jpg", 1, new Date().toISOString(), "test");
   j = (await call(a, "POST", `/api/cleaner/jobs/${annJob}/complete`)).body;
   check("finishing keeps both times", j.status === "completed" && j.startedAt === first && !!j.completedAt);
   check("a finished job can't be started again", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/start`)).status === 409);

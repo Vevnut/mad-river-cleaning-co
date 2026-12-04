@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { CheckCircle2, MessageSquareWarning, Undo2 } from "lucide-react";
-import { taskLabel } from "@shared/upkeep";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatDate } from "@/lib/format";
@@ -10,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Issue = { id: number; jobId: number; body: string; createdAt: string; createdByName: string; resolvedAt: string | null; resolvedBy: string | null; propertyName?: string; scheduledDate?: string };
-type Activity = { startedAt: string | null; completedAt: string | null; issues: Issue[]; upkeep: { task: string; doneOn: string; createdBy: string }[] };
+type Activity = { startedAt: string | null; completedAt: string | null; issues: Issue[]; upkeep: { task: string; label: string; doneOn: string; createdBy: string }[] };
 const when = (iso: string) => `${new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}, ${clockTime(iso)}`;
 const refresh = () => queryClient.invalidateQueries({ predicate: q => /job-issues|cleaner-activity|upkeep/.test(String(q.queryKey[0])) });
 
@@ -44,7 +43,7 @@ export function CleanerActivity({ jobId }: { jobId: number }) {
       </div>)}
       {data.upkeep.length > 0 && <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Deep cleaning ticked on this job</p>
-        <ul className="mt-1 list-disc pl-5">{data.upkeep.map((u, n) => <li key={n}>{taskLabel(u.task)} <span className="text-muted-foreground">· {formatDate(u.doneOn)}</span></li>)}</ul>
+        <ul className="mt-1 list-disc pl-5">{data.upkeep.map((u, n) => <li key={n}>{u.label} <span className="text-muted-foreground">· {formatDate(u.doneOn)}</span></li>)}</ul>
       </div>}
     </CardContent>
   </Card>;

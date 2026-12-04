@@ -4,7 +4,7 @@ import { db } from "./db";
 import { credentials, createAccount, setPassword, endSessions } from "./auth";
 import { subcontractorPay } from "./subcontractors";
 import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto } from "./job-photos";
-import { UPKEEP_KEYS, HOT_TUB_DRAIN } from "@shared/upkeep";
+import { tasksFor } from "./upkeep";
 import { supplyRow, SUPPLY_SELECT, adjustSupply } from "./supplies";
 
 /**
@@ -96,6 +96,8 @@ async function detail(r: any, m: Me) {
       .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required) })),
     stays: { lastCheckOut: stay(lastOut), nextCheckIn: stay(nextIn) },
     startedAt: r.started_at ?? null,
+    // At least one is needed before the cleaner can finish.
+    finalPhotos: Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n),
     upkeep: await upkeepFor(r, m),
     // Only the supplies kept at this house; the office's own stock stays in the office.
     supplies: (await db.all(`${SUPPLY_SELECT} WHERE s.property_id=? ORDER BY lower(s.name), s.id`, r.property_id))
@@ -112,6 +114,8 @@ async function upkeepFor(r: any, m: Me) {
   const onJob = await db.all("SELECT task, created_by FROM upkeep_log WHERE job_id=?", r.id);
   return {
     hasHotTub: !!Number(p.has_hot_tub),
+    // The tasks that apply at this house (the office's list, with this house's adjustments).
+    tasks: await tasksFor(Number(r.property_id)),
     lastDone: Object.fromEntries(last.map(x => [x.task, x.last])),
     // Ticked on this job. A cleaner can untick only what they ticked.
     thisJob: Object.fromEntries(onJob.map(x => [x.task, { mine: x.created_by === m.email }])),
@@ -129,7 +133,7 @@ async function myPhoto(m: Me, id: number) {
   return photo;
 }
 
-const upkeepSchema = z.object({ task: z.enum(UPKEEP_KEYS as [string, ...string[]]), done: z.boolean() });
+const upkeepSchema = z.object({ task: z.string().min(1).max(40), done: z.boolean() });
 const deltaSchema = z.object({ delta: z.number().int().min(-100).max(100).refine(n => n !== 0, "Enter how many to add or take away.") });
 const flagSchema = z.object({ low: z.boolean() });
 const issueSchema = z.object({ body: z.string().trim().min(1, "Write what's wrong.").max(2000) });
@@ -206,8 +210,8 @@ export function registerCleaner(app: Express) {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
     const { task, done } = parse(upkeepSchema, req.body);
     if (done) {
-      if (task === HOT_TUB_DRAIN.key && !Number((await db.get("SELECT has_hot_tub FROM properties WHERE id=?", r.property_id))!.has_hot_tub))
-        fail(400, "This property isn't set up with a hot tub. Contact the office.");
+      if (!(await tasksFor(Number(r.property_id))).some(t => t.key === task))
+        fail(400, task === "hot_tub_drain" ? "This property isn't set up with a hot tub. Contact the office." : "That task isn't on this property's list. Contact the office.");
       await db.tx(async () => {
         if (!(await db.get("SELECT 1 FROM upkeep_log WHERE job_id=? AND task=?", r.id, task)))
           await db.run("INSERT INTO upkeep_log (property_id,job_id,task,done_on,note,created_at,created_by) VALUES (?,?,?,?,?,?,?)",
@@ -266,6 +270,9 @@ export function registerCleaner(app: Express) {
     const missing = (await db.all("SELECT label FROM service_checklists WHERE job_id=? AND required=1 AND is_completed=0 ORDER BY sort_order, id", r.id)).map(k => k.label);
     if (r.status !== "completed" && missing.length)
       fail(409, `Tick the required items first: ${missing.slice(0, 5).join("; ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}.`);
+    // And a photo of the finished clean.
+    if (r.status !== "completed" && !Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n))
+      fail(409, "Add at least one Final Walkthrough photo of the finished clean first.");
     // Completing never invoices: billing stays with the office.
     if (r.status !== "completed")
       await db.run("UPDATE jobs SET status='completed', completed_at=? WHERE id=?", new Date().toISOString(), r.id);

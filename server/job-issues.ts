@@ -1,6 +1,7 @@
 import type { Express, Response } from "express";
 import { z } from "zod";
 import { db } from "./db";
+import { taskLabels } from "./upkeep";
 
 /**
  * What cleaners send the office from a job: messages about problems at the house, plus the
@@ -29,7 +30,8 @@ export function registerJobIssues(app: Express) {
     if (!job) fail(404, "Job not found");
     const issues = await db.all("SELECT * FROM job_issues WHERE job_id=? ORDER BY created_at, id", id);
     const upkeep = await db.all("SELECT task, done_on, created_by FROM upkeep_log WHERE job_id=? ORDER BY id", id);
-    res.json({ startedAt: job.started_at ?? null, completedAt: job.completed_at ?? null, issues: issues.map(issue), upkeep: upkeep.map(u => ({ task: u.task, doneOn: u.done_on, createdBy: u.created_by })) });
+    const labels = await taskLabels();
+    res.json({ startedAt: job.started_at ?? null, completedAt: job.completed_at ?? null, issues: issues.map(issue), upkeep: upkeep.map(u => ({ task: u.task, label: labels[u.task] ?? u.task, doneOn: u.done_on, createdBy: u.created_by })) });
   });
 
   app.patch("/api/job-issues/:id", async (req, res) => {

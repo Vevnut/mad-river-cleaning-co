@@ -129,6 +129,7 @@ try {
   await check("they can't open photos from someone else's job", (await fetch(`${base}/api/cleaner/job-photos/${otherPhoto.id}/file`, { headers: { Authorization: `Bearer ${annT}` } })).status === 404);
   await check("they can delete their own photo", (await call(annT, "DELETE", `/api/cleaner/job-photos/${photo.id}`)).status === 204);
 
+  await check("a final photo from the office counts", (await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body.finalPhotos === 1);
   const done = await call(annT, "POST", `/api/cleaner/jobs/${annJob}/complete`);
   await check("a cleaner marks their job complete", done.status === 200 && done.body.status === "completed" && !!done.body.completedAt);
   await check("completing doesn't invoice", !(await db.get("SELECT 1 FROM invoices WHERE job_id=?", annJob)));
@@ -143,6 +144,11 @@ try {
   await check("a subcontractor sees their job and its pay", benJobs.length === 1 && benJobs[0].id === benJob && benJobs[0].pay === 85);
   const before = (await call(benT, "GET", "/api/cleaner/me")).body;
   await check("a subcontractor sees their pay totals", before.kind === "subcontractor" && before.pay.owed === 0 && before.pay.upcomingJobs === 1);
+  const noPhoto = await call(benT, "POST", `/api/cleaner/jobs/${benJob}/complete`);
+  await check("a job can't be completed without a final walkthrough photo", noPhoto.status === 409 && noPhoto.body.message.includes("Final Walkthrough"));
+  await check("the job says it has no final photos yet", (await call(benT, "GET", `/api/cleaner/jobs/${benJob}`)).body.finalPhotos === 0);
+  assert.equal((await upload(benT, `/api/cleaner/jobs/${benJob}/photos?section=final_walkthrough`)).status, 201);
+  await check("after a final photo, it counts it", (await call(benT, "GET", `/api/cleaner/jobs/${benJob}`)).body.finalPhotos === 1);
   await call(benT, "POST", `/api/cleaner/jobs/${benJob}/complete`);
   await check("completing a job adds it to what they're owed", (await call(benT, "GET", "/api/cleaner/me")).body.pay.owed === 85);
   await check("a subcontractor can't see the staff cleaner's job", (await call(benT, "GET", `/api/cleaner/jobs/${annJob}`)).status === 404);

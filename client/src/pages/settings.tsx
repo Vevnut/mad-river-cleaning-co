@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, Building2, FileText, ListChecks, Users, Bell, KeyRound, DatabaseBackup } from "lucide-react";
+import { Plus, Pencil, Trash2, Building2, FileText, ListChecks, Users, Bell, KeyRound, DatabaseBackup, Sparkles } from "lucide-react";
 import type { AppSettings, JobTemplate, Staff } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -19,6 +19,7 @@ import { JobTemplateDialog } from "@/components/settings/job-template-dialog";
 import { StaffDialog } from "@/components/settings/staff-dialog";
 import { CleanerLogins } from "@/components/settings/cleaner-logins";
 import { FullBackup } from "@/components/settings/full-backup";
+import { DeepCleaningSettings } from "@/components/settings/deep-cleaning-settings";
 import { formatMoney } from "@/lib/format";
 
 export default function SettingsPage() {
@@ -105,6 +106,9 @@ export default function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="invoicing" className="gap-1.5" data-testid="tab-invoice-settings">
             <FileText className="h-3.5 w-3.5" /> Invoice Settings
+          </TabsTrigger>
+          <TabsTrigger value="deep-cleaning" className="gap-1.5" data-testid="tab-deep-cleaning">
+            <Sparkles className="h-3.5 w-3.5" /> Deep Cleaning
           </TabsTrigger>
           <TabsTrigger value="templates" className="gap-1.5" data-testid="tab-job-templates">
             <ListChecks className="h-3.5 w-3.5" /> Job Type Templates
@@ -306,6 +310,7 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="cleaner-logins" className="mt-4"><CleanerLogins /></TabsContent>
+        <TabsContent value="deep-cleaning" className="mt-4"><DeepCleaningSettings /></TabsContent>
         <TabsContent value="backup" className="mt-4"><FullBackup /></TabsContent>
 
         {/* Notifications */}

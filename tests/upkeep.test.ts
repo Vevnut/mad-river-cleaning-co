@@ -101,6 +101,41 @@ try {
   check("deleting the property works", (await call("DELETE", `/api/properties/${bareId}`)).status === 204);
   check("its deep-cleaning log is gone", Number((await db.get("SELECT count(*) n FROM upkeep_log WHERE property_id=?", bareId))!.n) === 0);
   check("its supplies move to our stock", (await call("GET", "/api/supplies")).body.find((s: any) => s.id === kept.body.id)?.propertyId === null);
+  // ---- the office edits the main list ----
+  const main = (await call("GET", "/api/upkeep-tasks")).body;
+  check("the main list starts with the 15 built-in tasks and a 30-day hot tub drain", main.tasks.length === DEEP_CLEAN_TASKS.length && main.hotTubDueDays === 30 && main.tasks.every((t: any) => t.dueDays === 30));
+  const editedMain = main.tasks.filter((t: any) => t.key !== "mop").map((t: any) => t.key === "vents" ? { ...t, label: "Vacuum all floor vents", dueDays: 90 } : t);
+  editedMain.push({ label: "Dust ceiling fans", area: "All areas", dueDays: 60 });
+  const savedMain = await call("PUT", "/api/upkeep-tasks", { tasks: editedMain, hotTubDueDays: 14 });
+  check("the main list saves", savedMain.status === 200 && savedMain.body.tasks.length === DEEP_CLEAN_TASKS.length && savedMain.body.hotTubDueDays === 14);
+  const fan = savedMain.body.tasks.find((t: any) => t.label === "Dust ceiling fans");
+  check("a new task gets its own key", !!fan && fan.key.startsWith("t_"));
+  let bTasks = (await call("GET", `/api/properties/${b}/upkeep`)).body.tasks;
+  check("every house picks up the new list", bTasks.some((t: any) => t.key === fan.key) && !bTasks.some((t: any) => t.key === "mop"));
+  check("renamed and rescheduled tasks show their new name and interval", bTasks.find((t: any) => t.key === "vents")?.label === "Vacuum all floor vents" && bTasks.find((t: any) => t.key === "vents")?.dueDays === 90);
+  check("a task taken off the list can't be logged", (await call("POST", `/api/properties/${b}/upkeep`, { tasks: ["mop"], doneOn: "2026-11-01" })).status === 400);
+  check("its old log entries keep their name", (await call("GET", `/api/properties/${a}/upkeep`)).body.history.some((h: any) => h.task === "mop" && h.label === "Entire home mop"));
+  check("the hot tub drain's interval changes everywhere", (await call("GET", `/api/properties/${a}/upkeep`)).body.tasks.find((t: any) => t.kind === "hot_tub")?.dueDays === 14);
+  check("a task needs a name", (await call("PUT", "/api/upkeep-tasks", { tasks: [{ label: " ", area: "", dueDays: 30 }] })).status === 400);
+  check("and a sensible interval", (await call("PUT", "/api/upkeep-tasks", { tasks: [{ label: "X", area: "", dueDays: 0 }] })).status === 400);
+  check("a 90-day task done 60 days ago isn't due yet", upkeepState("2026-09-01", "2026-10-31", 90) === "ok" && upkeepState("2026-07-01", "2026-10-31", 90) === "due");
+
+  // ---- per-house adjustments ----
+  const houseRes = await call("PUT", `/api/properties/${a}/upkeep-settings`, { off: ["blankets"], extras: [{ label: "Clean the sauna", area: "Extras", dueDays: 14 }] });
+  check("a house can switch tasks off and add its own", houseRes.status === 200 && !houseRes.body.tasks.some((t: any) => t.key === "blankets") && houseRes.body.tasks.some((t: any) => t.label === "Clean the sauna" && t.houseOnly));
+  const sauna = houseRes.body.tasks.find((t: any) => t.label === "Clean the sauna");
+  bTasks = (await call("GET", `/api/properties/${b}/upkeep`)).body.tasks;
+  check("other houses are unaffected", bTasks.some((t: any) => t.key === "blankets") && !bTasks.some((t: any) => t.key === sauna.key));
+  check("the house's own task can be logged there", (await call("POST", `/api/properties/${a}/upkeep`, { tasks: [sauna.key], doneOn: "2026-11-02" })).status === 201);
+  check("but not at another house", (await call("POST", `/api/properties/${b}/upkeep`, { tasks: [sauna.key], doneOn: "2026-11-02" })).status === 400);
+  check("a switched-off task can't be logged at that house", (await call("POST", `/api/properties/${a}/upkeep`, { tasks: ["blankets"], doneOn: "2026-11-02" })).status === 400);
+  const settings = (await call("GET", `/api/properties/${a}/upkeep-settings`)).body;
+  check("the house settings show what's on and off", settings.main.find((t: any) => t.key === "blankets")?.enabled === false && settings.main.find((t: any) => t.key === "comforters")?.enabled === true && settings.extras.length === 1);
+  await call("PUT", `/api/properties/${a}/upkeep-settings`, { off: [], extras: [] });
+  const after = (await call("GET", `/api/properties/${a}/upkeep`)).body;
+  check("undoing brings the task back and hides the house's own one", after.tasks.some((t: any) => t.key === "blankets") && !after.tasks.some((t: any) => t.key === sauna.key));
+  check("the removed house task's log keeps its name", after.history.some((h: any) => h.task === sauna.key && h.label === "Clean the sauna"));
+  check("unknown main tasks in the off list are ignored", (await call("PUT", `/api/properties/${a}/upkeep-settings`, { off: ["not_a_task"], extras: [] })).status === 200);
   console.log(`${count} upkeep checks passed.`);
 } finally {
   server.close();

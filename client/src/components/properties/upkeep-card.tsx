@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Sparkles, Undo2, Waves } from "lucide-react";
-import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN, UPKEEP_DUE_DAYS, daysBetween, taskLabel, upkeepState, type UpkeepState } from "@shared/upkeep";
+import { SlidersHorizontal, Sparkles, Undo2, Waves } from "lucide-react";
+import { daysBetween, everyText, upkeepState, type UpkeepState, type UpkeepTask } from "@shared/upkeep";
+import { HouseTasksDialog } from "@/components/properties/house-tasks-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { businessDate, formatDate } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
@@ -14,8 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FoldBody, FoldToggle, useFolded } from "@/components/fold";
 
-type Entry = { id: number; task: string; doneOn: string; note: string; createdBy: string };
-type Upkeep = { propertyId: number; hasHotTub: boolean; lastDone: Record<string, string>; history: Entry[] };
+type Entry = { id: number; task: string; label: string; doneOn: string; note: string; createdBy: string };
+type Upkeep = { propertyId: number; hasHotTub: boolean; tasks: UpkeepTask[]; lastDone: Record<string, string>; history: Entry[] };
 
 const STATE_STYLE: Record<UpkeepState, { label: string; className: string }> = {
   never: { label: "Not logged", className: "bg-muted text-muted-foreground border-transparent" },
@@ -43,18 +44,22 @@ export function UpkeepCard({ propertyId }: { propertyId: number }) {
   const [doneOn, setDoneOn] = useState(today);
   const [drainedOn, setDrainedOn] = useState(today);
   const [showHistory, setShowHistory] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   const { data, isLoading } = useQuery<Upkeep>({ queryKey: [`/api/properties/${propertyId}/upkeep`] });
   const last = data?.lastDone ?? {};
-  const states = useMemo(() => Object.fromEntries(DEEP_CLEAN_TASKS.map(t => [t.key, upkeepState(last[t.key], today)])), [last, today]);
-  const dueKeys = DEEP_CLEAN_TASKS.filter(t => states[t.key] === "due" || states[t.key] === "never").map(t => t.key);
-  const areas = Array.from(new Set(DEEP_CLEAN_TASKS.map(t => t.area)));
+  // This house's tasks: the office's main list with this house's adjustments, then the hot tub drain.
+  const deep = useMemo(() => (data?.tasks ?? []).filter(t => t.kind === "deep"), [data?.tasks]);
+  const drainTask = data?.tasks.find(t => t.kind === "hot_tub");
+  const states = useMemo(() => Object.fromEntries(deep.map(t => [t.key, upkeepState(last[t.key], today, t.dueDays)])), [deep, last, today]);
+  const dueKeys = deep.filter(t => states[t.key] === "due" || states[t.key] === "never").map(t => t.key);
+  const areas = Array.from(new Set(deep.map(t => t.area || "Other")));
 
   const fail = (title: string) => (e: Error) => toast({ title, description: e.message, variant: "destructive" });
   const log = useMutation({
     mutationFn: async (body: { tasks: string[]; doneOn: string }) => apiRequest("POST", `/api/properties/${propertyId}/upkeep`, body),
     onSuccess: (_r, body) => {
       refreshUpkeep();
-      if (body.tasks.includes(HOT_TUB_DRAIN.key)) toast({ title: "Hot tub drain logged", description: formatDate(body.doneOn) });
+      if (body.tasks.includes("hot_tub_drain")) toast({ title: "Hot tub drain logged", description: formatDate(body.doneOn) });
       else { toast({ title: `${body.tasks.length} task${body.tasks.length === 1 ? "" : "s"} marked done`, description: formatDate(body.doneOn) }); setPicked(new Set()); }
     },
     onError: fail("Couldn't save"),
@@ -74,13 +79,17 @@ export function UpkeepCard({ propertyId }: { propertyId: number }) {
   const futureDate = (d: string) => d > today;
 
   if (isLoading || !data) return <Card><CardContent className="pt-6"><Skeleton className="h-40 w-full" /></CardContent></Card>;
-  const drainLast = last[HOT_TUB_DRAIN.key];
+  const drainLast = last["hot_tub_drain"];
+  const drainState = upkeepState(drainLast, today, drainTask?.dueDays);
 
   return <Card data-testid="card-upkeep">
     <CardHeader className="pb-3">
       <CardTitle className="text-base flex items-center gap-2"><FoldToggle /><Sparkles className="h-4 w-4 text-muted-foreground" />Deep cleaning & hot tub
-        {folded && <span className="text-sm font-normal text-muted-foreground">· {dueKeys.length} of {DEEP_CLEAN_TASKS.length} due{data.hasHotTub ? ` · hot tub ${upkeepState(drainLast, today) === "due" || !drainLast ? "drain due" : "ok"}` : ""}</span>}</CardTitle>
-      {!folded && <p className="text-sm text-muted-foreground">Each task is due {UPKEEP_DUE_DAYS} days after it was last done.</p>}
+        {folded && <span className="text-sm font-normal text-muted-foreground">· {dueKeys.length} of {deep.length} due{data.hasHotTub ? ` · hot tub ${drainState === "due" || !drainLast ? "drain due" : "ok"}` : ""}</span>}</CardTitle>
+      {!folded && <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">Each task has its own schedule. The list comes from Settings → Deep cleaning, adjusted for this house.</p>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCustomizing(true)} data-testid="button-customize-house-tasks"><SlidersHorizontal className="h-3.5 w-3.5" />Customize for this house</Button>
+      </div>}
     </CardHeader>
     <FoldBody><CardContent className="space-y-5 text-sm">
       <div className="rounded-md border p-3 space-y-3">
@@ -92,29 +101,32 @@ export function UpkeepCard({ propertyId }: { propertyId: number }) {
         {data.hasHotTub && <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-muted-foreground">Last full drain & refill</p>
-            <p className="font-semibold flex flex-wrap items-center gap-2" data-testid="text-last-drain">{lastDoneText(drainLast, today)} <UpkeepBadge state={upkeepState(drainLast, today)} /></p>
+            <p className="font-semibold flex flex-wrap items-center gap-2" data-testid="text-last-drain">{lastDoneText(drainLast, today)} <UpkeepBadge state={drainState} /></p>
+            {drainTask && <p className="text-xs text-muted-foreground">{everyText(drainTask.dueDays)}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Input type="date" className="w-40" value={drainedOn} max={today} onChange={e => setDrainedOn(e.target.value)} aria-label="Date drained" />
-            <Button size="sm" disabled={log.isPending || !drainedOn || futureDate(drainedOn)} onClick={() => log.mutate({ tasks: [HOT_TUB_DRAIN.key], doneOn: drainedOn })} data-testid="button-log-drain">Log drain & refill</Button>
+            <Button size="sm" disabled={log.isPending || !drainedOn || futureDate(drainedOn)} onClick={() => log.mutate({ tasks: ["hot_tub_drain"], doneOn: drainedOn })} data-testid="button-log-drain">Log drain & refill</Button>
           </div>
         </div>}
       </div>
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-medium">Deep cleaning tasks <span className="text-muted-foreground font-normal">· {dueKeys.length} of {DEEP_CLEAN_TASKS.length} due</span></p>
+          <p className="font-medium">Deep cleaning tasks <span className="text-muted-foreground font-normal">· {dueKeys.length} of {deep.length} due</span></p>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setPicked(new Set(dueKeys))} disabled={!dueKeys.length}>Tick due</Button>
-            <Button size="sm" variant="outline" onClick={() => setPicked(new Set(DEEP_CLEAN_TASKS.map(t => t.key)))}>Tick all</Button>
+            <Button size="sm" variant="outline" onClick={() => setPicked(new Set(deep.map(t => t.key)))} disabled={!deep.length}>Tick all</Button>
             {picked.size > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>}
           </div>
         </div>
+        {!deep.length && <p className="text-muted-foreground">No deep-cleaning tasks at this house. Use "Customize for this house" to turn some on or add your own.</p>}
         {areas.map(area => <div key={area} className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{area}</p>
-          {DEEP_CLEAN_TASKS.filter(t => t.area === area).map(t => <label key={t.key} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover-elevate cursor-pointer" data-testid={`row-upkeep-${t.key}`}>
+          {deep.filter(t => (t.area || "Other") === area).map(t => <label key={t.key} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover-elevate cursor-pointer" data-testid={`row-upkeep-${t.key}`}>
             <Checkbox checked={picked.has(t.key)} onCheckedChange={() => toggle(t.key)} aria-label={t.label} />
-            <span className="min-w-0 flex-1">{t.label}<span className="block text-xs text-muted-foreground">{lastDoneText(last[t.key], today)}</span></span>
+            <span className="min-w-0 flex-1">{t.label}{t.houseOnly && <Badge variant="outline" className="ml-2 align-middle text-[10px]">This house</Badge>}
+              <span className="block text-xs text-muted-foreground">{lastDoneText(last[t.key], today)} · {everyText(t.dueDays).toLowerCase()}</span></span>
             <UpkeepBadge state={states[t.key]} />
           </label>)}
         </div>)}
@@ -132,11 +144,12 @@ export function UpkeepCard({ propertyId }: { propertyId: number }) {
         {showHistory && (data.history.length ? <ul className="mt-2 divide-y rounded-md border">
           {data.history.map(h => <li key={h.id} className="flex items-center gap-3 px-3 py-2">
             <span className="w-28 shrink-0 tabular-nums">{formatDate(h.doneOn)}</span>
-            <span className="min-w-0 flex-1">{taskLabel(h.task)}<span className="block text-xs text-muted-foreground truncate">{h.createdBy}</span></span>
-            <Button size="icon" variant="ghost" aria-label={`Remove ${taskLabel(h.task)} on ${formatDate(h.doneOn)}`} disabled={undo.isPending} onClick={() => undo.mutate(h.id)}><Undo2 className="h-4 w-4" /></Button>
+            <span className="min-w-0 flex-1">{h.label}<span className="block text-xs text-muted-foreground truncate">{h.createdBy}</span></span>
+            <Button size="icon" variant="ghost" aria-label={`Remove ${h.label} on ${formatDate(h.doneOn)}`} disabled={undo.isPending} onClick={() => undo.mutate(h.id)}><Undo2 className="h-4 w-4" /></Button>
           </li>)}
         </ul> : <p className="mt-2 text-muted-foreground">Nothing logged yet.</p>)}
       </div>
     </CardContent></FoldBody>
+    {customizing && <HouseTasksDialog propertyId={propertyId} onClose={() => setCustomizing(false)} />}
   </Card>;
 }
