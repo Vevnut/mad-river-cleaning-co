@@ -83,7 +83,7 @@ async function detail(r: any, m: Me) {
     ORDER BY check_in_date LIMIT 1`, r.property_id, r.scheduled_date);
   return {
     ...summary(r, m),
-    notes: r.customer_notes, damageNotes: r.damage_notes,
+    notes: r.customer_notes, cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes,
     canEdit: OPEN.includes(r.status),
     property: {
       ...summary(r, m).property,
@@ -92,8 +92,8 @@ async function detail(r: any, m: Me) {
       beds: { king: p.bed_king, queen: p.bed_queen, full: p.bed_full, twin: p.bed_twin, bunk: p.bed_bunk, sofa: p.bed_sofa },
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
     },
-    checklistItems: (await db.all("SELECT id, label, is_completed FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
-      .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed })),
+    checklistItems: (await db.all("SELECT id, label, is_completed, required FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
+      .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required) })),
     stays: { lastCheckOut: stay(lastOut), nextCheckIn: stay(nextIn) },
     startedAt: r.started_at ?? null,
     upkeep: await upkeepFor(r, m),
@@ -262,6 +262,10 @@ export function registerCleaner(app: Express) {
 
   app.post("/api/cleaner/jobs/:id/complete", async (req, res) => {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
+    // Required checklist items come first. (The office can still complete a job from its side.)
+    const missing = (await db.all("SELECT label FROM service_checklists WHERE job_id=? AND required=1 AND is_completed=0 ORDER BY sort_order, id", r.id)).map(k => k.label);
+    if (r.status !== "completed" && missing.length)
+      fail(409, `Tick the required items first: ${missing.slice(0, 5).join("; ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}.`);
     // Completing never invoices: billing stays with the office.
     if (r.status !== "completed")
       await db.run("UPDATE jobs SET status='completed', completed_at=? WHERE id=?", new Date().toISOString(), r.id);

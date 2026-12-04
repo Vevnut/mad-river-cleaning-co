@@ -167,6 +167,8 @@ export const serviceChecklists = pgTable("service_checklists", {
   label: text("label").notNull(),
   isCompleted: flag("is_completed").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
+  // Must be ticked before a cleaner can mark the job complete.
+  required: flag("required").notNull().default(false),
 });
 
 export const insertServiceChecklistSchema = createInsertSchema(serviceChecklists).omit({ id: true });
@@ -219,9 +221,13 @@ export const jobs = pgTable("jobs", {
   beforePhotos: text("before_photos").notNull().default("[]"), // JSON string array
   afterPhotos: text("after_photos").notNull().default("[]"), // JSON string array
   completedAt: text("completed_at"),
+  // Set when the job is a stay's turnover cleaning (server/stay-jobs.ts); never set from a form.
+  stayId: integer("stay_id"),
+  // Notes from the office that the cleaner sees on the job. Not copied to invoices.
+  cleanerNotes: text("cleaner_notes"),
 });
 
-export const insertJobSchema = createInsertSchema(jobs).omit({ id: true });
+export const insertJobSchema = createInsertSchema(jobs).omit({ id: true, stayId: true });
 export type InsertJob = typeof jobs.$inferInsert;
 export type Job = typeof jobs.$inferSelect;
 

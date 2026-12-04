@@ -38,6 +38,7 @@ import { registerExpenses } from "./expenses";
 import { registerUpkeep } from "./upkeep";
 import { registerSupplies } from "./supplies";
 import { registerJobIssues } from "./job-issues";
+import { registerChecklists, syncStayJob, jobForStay, cancelJobOfDeletedStay, applyChecklist } from "./stay-jobs";
 import { registerSubcontractors } from "./subcontractors";
 import { registerCalendar, registerPublicCalendar } from "./calendar";
 import { registerCleaner } from "./cleaner";
@@ -65,6 +66,7 @@ export async function registerRoutes(
   registerUpkeep(app);
   registerSupplies(app);
   registerJobIssues(app);
+  registerChecklists(app);
   registerSubcontractors(app);
   registerCalendar(app);
   registerCleaner(app);
@@ -403,6 +405,8 @@ export async function registerRoutes(
       return res.status(400).json({ message: "Invalid job data", errors: parsed.error.issues });
     }
     const job = await storage.createJob(parsed.data as InsertJob);
+    // The property's checklist (or the template's) comes with every new job.
+    await applyChecklist(job.id);
     res.status(201).json(job);
   });
 
@@ -451,6 +455,8 @@ export async function registerRoutes(
       return res.status(400).json({ message: "Check-out date must be after check-in date" });
     }
     const stay = await storage.createStay(parsed.data as InsertStay);
+    // Every stay gets its turnover cleaning on the check-out day.
+    await syncStayJob(stay.id);
     res.status(201).json(stay);
   });
 
@@ -465,14 +471,18 @@ export async function registerRoutes(
     ) {
       return res.status(400).json({ message: "Check-out date must be after check-in date" });
     }
+    const before = await storage.getStay(Number(req.params.id));
     const stay = await storage.updateStay(Number(req.params.id), parsed.data as Partial<InsertStay>);
     if (!stay) return res.status(404).json({ message: "Stay not found" });
+    await syncStayJob(stay.id, before && { checkOutDate: before.checkOutDate, propertyId: before.propertyId });
     res.json(stay);
   });
 
   app.delete("/api/stays/:id", async (req, res) => {
+    const job = await jobForStay(Number(req.params.id) || 0);
     const ok = await storage.deleteStay(Number(req.params.id));
     if (!ok) return res.status(404).json({ message: "Stay not found" });
+    await cancelJobOfDeletedStay(job);
     res.status(204).send();
   });
 

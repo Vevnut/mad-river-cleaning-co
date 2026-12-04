@@ -67,6 +67,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
   const p = job.property, beds = bedsLine(p.beds);
   const canComplete = job.canEdit && (job.status === "scheduled" || job.status === "in_progress");
   const canStart = job.canEdit && job.status === "scheduled";
+  const missingRequired = job.checklistItems.filter(i => i.required && !i.isCompleted);
   const today = businessDate();
   const { lastCheckOut, nextCheckIn } = job.stays;
 
@@ -118,6 +119,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
       </Section>
 
       {p.supplyNotes && <Section icon={<Package className="h-4 w-4 text-primary" />} title="Supplies"><Text>{p.supplyNotes}</Text></Section>}
+      {job.cleanerNotes && <Section icon={<StickyNote className="h-4 w-4 text-primary" />} title="From the office"><Text>{job.cleanerNotes}</Text></Section>}
       {job.notes && <Section icon={<StickyNote className="h-4 w-4 text-primary" />} title="Notes for this job"><Text>{job.notes}</Text></Section>}
 
       {job.checklistItems.length > 0 && (
@@ -128,7 +130,8 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
                 checked={item.isCompleted} disabled={!job.canEdit || tick.isPending}
                 onCheckedChange={v => tick.mutate({ itemId: item.id, isCompleted: v === true })}
               />
-              <span className={item.isCompleted ? "text-muted-foreground line-through" : ""}>{item.label}</span>
+              <span className={`min-w-0 flex-1 ${item.isCompleted ? "text-muted-foreground line-through" : ""}`}>{item.label}</span>
+              {item.required && !item.isCompleted && <span className="rounded bg-status-overdue-bg px-1.5 py-0.5 text-xs font-medium text-status-overdue">Required</span>}
             </label>
           ))}
         </Section>
@@ -160,14 +163,19 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Mark this job complete?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {job.checklist.done < job.checklist.total ? `${job.checklist.total - job.checklist.done} checklist item(s) aren't ticked yet. ` : ""}
-              The office will see it's done. Only the office can undo this.
-            </AlertDialogDescription>
+            <AlertDialogDescription asChild><div className="space-y-2">
+              {missingRequired.length > 0 ? <>
+                <p>Tick these required items before marking the job complete:</p>
+                <ul className="list-disc pl-5 text-foreground">{missingRequired.map(i => <li key={i.id}>{i.label}</li>)}</ul>
+              </> : <p>
+                {job.checklist.done < job.checklist.total ? `${job.checklist.total - job.checklist.done} checklist item(s) aren't ticked yet. ` : ""}
+                The office will see it's done. Only the office can undo this.
+              </p>}
+            </div></AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Not yet</AlertDialogCancel>
-            <AlertDialogAction onClick={() => complete.mutate()} data-testid="button-confirm-cleaner-complete">Mark complete</AlertDialogAction>
+            {missingRequired.length === 0 && <AlertDialogAction onClick={() => complete.mutate()} data-testid="button-confirm-cleaner-complete">Mark complete</AlertDialogAction>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

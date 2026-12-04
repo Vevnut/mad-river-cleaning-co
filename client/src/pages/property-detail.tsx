@@ -20,6 +20,7 @@ import { PropertyFormDialog } from "@/components/properties/property-form-dialog
 import { formatMoney, formatDate } from "@/lib/format";
 import { ServiceSettings, PropertyInvoices } from "@/components/service-settings";
 import { UpkeepCard } from "@/components/properties/upkeep-card";
+import { ChecklistCard } from "@/components/properties/checklist-card";
 import { Fold, FoldAllButton, FoldBody, FoldGroup, FoldToggle, useFolded } from "@/components/fold";
 
 export default function PropertyDetailPage() {
@@ -162,6 +163,7 @@ export default function PropertyDetailPage() {
           {property.invoiceNotes && <p className="sm:col-span-2 text-muted-foreground whitespace-pre-wrap">Default invoice notes: {property.invoiceNotes}</p>}
         </div>
       </Section>
+      <Fold id="checklist" label="Cleaning checklist"><ChecklistCard propertyId={propertyId} /></Fold>
       <Fold id="upkeep" label="Deep cleaning & hot tub"><UpkeepCard propertyId={propertyId} /></Fold>
       <Fold id="services" label="Services & Add-ons"><ServiceSettings propertyId={propertyId} /></Fold>
       <Fold id="invoices" label="Invoices"><PropertyInvoices propertyId={propertyId} /></Fold>

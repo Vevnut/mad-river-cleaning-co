@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Plus, BedDouble, AlertTriangle } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Stay, Property } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,11 +73,24 @@ interface Bar {
   lane: number;
 }
 
-// With overlap shown, a stay runs from mid-afternoon of check-in day to late
-// morning of check-out day, so a same-day turnover visibly overlaps.
-const CHECKIN_AT = 0.35;
-const CHECKOUT_AT = 0.65;
-const LANE_PX = 32;
+// With overlap shown, a stay runs from the middle of its check-in day to the middle of its
+// check-out day, so back-to-back stays meet on the turnover day, where the cleaner token sits.
+const CHECKIN_AT = 0.5;
+const CHECKOUT_AT = 0.5;
+const LANE_PX = 38;
+const BAR_PX = 26;
+const ROW_PAD = 10;
+const TAG_PX = 26;
+const BAR_GAP = 3; // px between back-to-back bars
+
+type StayJob = { jobId: number; stayId: number; status: string; scheduledDate: string; scheduledTime: string; cleaner: string | null };
+/** "Ellen Marsh + Ben Sub (sub)" -> "EM+". First person's initials; "+" when there's more than one. */
+function cleanerInitials(cleaner: string) {
+  const people = cleaner.split(" + ").map(p => p.replace(/ \(sub\)$/, "").trim()).filter(Boolean);
+  const first = (people[0] || "").split(/\s+/).filter(Boolean);
+  const ini = ((first[0]?.[0] ?? "") + (first.length > 1 ? first[first.length - 1][0] : "")).toUpperCase();
+  return ini + (people.length > 1 ? "+" : "");
+}
 
 /** Stays on the same property whose NIGHTS overlap (a real double-booking). */
 export function doubleBookedIds(propertyStays: Stay[]): Set<number> {
@@ -132,12 +147,16 @@ export default function StaysPage() {
   const [formDefaults, setFormDefaults] = useState<{ date?: string; propertyId?: number }>({});
   const [editingStay, setEditingStay] = useState<Stay | null>(null);
   const [showOverlap, setShowOverlap] = useState(true);
+  const [openStayId, setOpenStayId] = useState<number | null>(null);
 
   const todayISO = isoDate(new Date());
 
   const { data: allProperties = [], isLoading: propertiesLoading } = useQuery<Property[]>({
     queryKey: ["/api/properties"],
   });
+  // Each stay's cleaning job, for the cleaner tag on its check-out day.
+  const { data: stayJobs = [] } = useQuery<StayJob[]>({ queryKey: ["/api/stay-jobs"], staleTime: 30_000, refetchOnWindowFocus: true });
+  const jobByStay = useMemo(() => new Map(stayJobs.map(j => [j.stayId, j])), [stayJobs]);
   const { data: allStays = [], isLoading: staysLoading } = useQuery<Stay[]>({
     queryKey: ["/api/stays"],
   });
@@ -259,12 +278,16 @@ export default function StaysPage() {
               <span className="text-xs text-muted-foreground">{PLATFORM_LABELS[p]}</span>
             </div>
           ))}
+          <div className="flex items-center gap-1.5">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[8px] font-bold text-primary-foreground" aria-hidden>EM</span>
+            <span className="text-xs text-muted-foreground">Cleaner</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-status-partial text-[10px] font-bold text-white" aria-hidden>?</span>
+            <span className="text-xs text-muted-foreground">Needs a cleaner</span>
+          </div>
           {showOverlap && (
             <>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-4 rounded-sm bg-gradient-to-r from-chart-4/40 to-chart-1/40 ring-1 ring-border" aria-hidden />
-                <span className="text-xs text-muted-foreground">Same-day turnover</span>
-              </div>
               <div className="flex items-center gap-1.5">
                 <span className="h-2.5 w-4 rounded-sm ring-2 ring-destructive" aria-hidden />
                 <span className="text-xs text-muted-foreground">Double-booked</span>
@@ -352,13 +375,13 @@ export default function StaysPage() {
             {properties.map((property) => {
               const propertyStays = staysByProperty.get(property.id) ?? [];
               const { bars, laneCount } = layoutBars(propertyStays, daysISO);
-              const rowHeight = laneCount * LANE_PX + 12;
+              const rowHeight = laneCount * LANE_PX + ROW_PAD * 2;
               const conflicts = doubleBookedIds(propertyStays);
               const turnovers = showOverlap ? turnoverDays(propertyStays) : new Set<string>();
               const visibleConflicts = bars.filter((b) => conflicts.has(b.stay.id)).length;
 
               return (
-                <div key={property.id} className="flex border-b last:border-b-0 group" data-testid={`row-stays-property-${property.id}`}>
+                <div key={property.id} className="flex border-b border-border/50 last:border-b-0 group" data-testid={`row-stays-property-${property.id}`}>
                   <div
                     className="shrink-0 flex items-center justify-between gap-1.5 px-3 py-2 sticky left-0 z-10 bg-card border-r"
                     style={{ width: LABEL_COL_PX, minHeight: rowHeight }}
@@ -396,8 +419,9 @@ export default function StaysPage() {
                         return (
                           <div
                             key={iso}
-                            className={`border-r border-border/50 ${turnovers.has(iso) ? "bg-[repeating-linear-gradient(135deg,hsl(var(--muted))_0_4px,transparent_4px_8px)]" : isToday ? "bg-primary/5" : isWeekend ? "bg-muted/15" : ""}`}
-                            title={turnovers.has(iso) ? "Same-day turnover" : undefined}
+                            className={`border-r border-border/25 ${isToday ? "bg-primary/[0.06]" : ""}`}
+                            data-weekend={isWeekend || undefined}
+                            data-turnover={turnovers.has(iso) || undefined}
                           />
                         );
                       })}
@@ -410,23 +434,68 @@ export default function StaysPage() {
                         const nights = diffDaysISO(stay.checkInDate, stay.checkOutDate);
                         const conflict = conflicts.has(stay.id);
                         // Overlap view: check-in afternoon → check-out morning. Otherwise: nights only.
-                        const left = showOverlap ? Math.max(0, (rawStart + CHECKIN_AT) * colPx) : startCol * colPx;
-                        const right = showOverlap ? Math.min(gridWidth, (rawEnd + CHECKOUT_AT) * colPx) : endCol * colPx;
+                        const left = showOverlap ? Math.max(0, (rawStart + CHECKIN_AT) * colPx + (rawStart + CHECKIN_AT > 0 ? BAR_GAP : 0)) : startCol * colPx + (rawStart >= 0 ? BAR_GAP : 0);
+                        const right = showOverlap ? Math.min(gridWidth, (rawEnd + CHECKOUT_AT) * colPx - BAR_GAP) : endCol * colPx - (rawEnd <= daysISO.length ? BAR_GAP : 0);
+                        const barTop = ROW_PAD + lane * LANE_PX + (LANE_PX - BAR_PX) / 2;
                         if (right - left < 6) return null;
                         const clippedLeft = showOverlap ? rawStart + CHECKIN_AT < 0 : rawStart < 0;
                         const clippedRight = showOverlap ? (rawEnd + CHECKOUT_AT) * colPx > gridWidth : rawEnd > daysISO.length;
+                        const job = jobByStay.get(stay.id);
+                        // The token sits in the middle of the check-out day, inside the visible window.
+                        const tagCenter = (rawEnd + 0.5) * colPx;
+                        const showTag = !!job && job.status !== "canceled" && rawEnd >= 0 && rawEnd < daysISO.length;
+                        const done = job?.status === "completed" || job?.status === "invoiced";
+                        const tagDay = job ? new Date(`${job.scheduledDate}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
                         return (
+                          <Fragment key={stay.id}>
+                          <Popover open={openStayId === stay.id} onOpenChange={o => setOpenStayId(o ? stay.id : null)}>
+                          <PopoverTrigger asChild>
                           <button
-                            key={stay.id}
-                            onClick={() => openEditStay(stay)}
-                            className={`absolute flex items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-medium leading-none hover-elevate hover:z-30 ${PLATFORM_STYLES[platform]} ${stay.status === "tentative" ? "border-dashed opacity-80" : ""} ${conflict ? "ring-2 ring-destructive z-20" : "z-10"} ${clippedLeft ? "rounded-l-none border-l-0" : "rounded-l-md"} ${clippedRight ? "rounded-r-none border-r-0" : "rounded-r-md"}`}
-                            style={{ position: "absolute", left, width: right - left, top: 6 + lane * LANE_PX, height: 28 }}
+                            className={`absolute flex items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-medium leading-none hover-elevate hover:z-30 shadow-sm ${PLATFORM_STYLES[platform]} ${stay.status === "tentative" ? "border-dashed opacity-80" : ""} ${conflict ? "ring-2 ring-destructive z-20" : "z-10"} ${clippedLeft ? "rounded-l-none border-l-0" : "rounded-l-full"} ${clippedRight ? "rounded-r-none border-r-0" : "rounded-r-full"}`}
+                            style={{ position: "absolute", left, width: right - left, top: barTop, height: BAR_PX }}
                             data-testid={`bar-stay-${stay.id}`}
                             title={`${stay.guestName} \u2022 ${formatDateRange(stay.checkInDate, stay.checkOutDate)} \u2022 ${nights} night${nights === 1 ? "" : "s"} \u2022 ${PLATFORM_LABELS[platform]}${conflict ? " \u2022 DOUBLE-BOOKED" : ""}`}
                           >
                             {conflict ? <AlertTriangle className="h-3 w-3 shrink-0 text-destructive" aria-hidden /> : <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PLATFORM_DOT[platform]}`} aria-hidden />}
                             <span className="truncate">{stay.guestName}</span>
                           </button>
+                          </PopoverTrigger>
+                          {/* Click a stay: its cleaning job and the stay, one tap each. */}
+                          <PopoverContent className="w-72 space-y-3 p-3 text-sm" align="start" data-testid={`popover-stay-${stay.id}`}>
+                            <div>
+                              <p className="font-semibold">{stay.guestName}</p>
+                              <p className="text-xs text-muted-foreground">{formatDateRange(stay.checkInDate, stay.checkOutDate)} · {nights} night{nights === 1 ? "" : "s"} · {PLATFORM_LABELS[platform]}{stay.status === "tentative" ? " · Tentative" : ""}</p>
+                              {conflict && <p className="mt-1 text-xs font-medium text-destructive">Double-booked with another stay</p>}
+                            </div>
+                            {job ? <div className="rounded-md border bg-muted/40 p-2">
+                              <p className="text-xs text-muted-foreground">Cleaning · {tagDay} at {job.scheduledTime}</p>
+                              <p className={job.status === "canceled" ? "text-muted-foreground" : job.cleaner ? "font-medium" : "font-medium text-status-partial"}>
+                                {job.status === "canceled" ? "Canceled" : job.cleaner ?? "No cleaner assigned"}{job.status === "completed" || job.status === "invoiced" ? " · Done" : ""}
+                              </p>
+                            </div> : <p className="text-xs text-muted-foreground">No cleaning job yet.</p>}
+                            <div className="flex gap-2">
+                              {job && <Button asChild size="sm" className="flex-1"><Link href={`/jobs/${job.jobId}`} data-testid={`button-open-stay-job-${stay.id}`}>{!job.cleaner && job.status !== "canceled" ? "Assign cleaner" : "Open job"}</Link></Button>}
+                              <Button size="sm" variant="outline" className="flex-1" onClick={() => { setOpenStayId(null); openEditStay(stay); }} data-testid={`button-edit-stay-${stay.id}`}>Edit stay</Button>
+                            </div>
+                          </PopoverContent>
+                          </Popover>
+                          {showTag && job && (
+                            <div aria-hidden className={`absolute inset-y-0 z-0 ${job.cleaner ? (done ? "bg-status-completed/10" : "bg-primary/10") : "bg-status-partial/15"}`}
+                              style={{ left: rawEnd * colPx, width: colPx }} />
+                          )}
+                          {showTag && job && (
+                            <Link
+                              href={`/jobs/${job.jobId}`}
+                              className={`absolute z-40 flex items-center justify-center rounded-full text-[11px] font-bold leading-none shadow-md ring-[3px] ring-background hover:scale-110 transition-transform ${job.cleaner ? (done ? "bg-status-completed text-white" : "bg-primary text-primary-foreground") : "bg-status-partial text-white"}`}
+                              style={{ left: tagCenter - TAG_PX / 2, top: barTop + (BAR_PX - TAG_PX) / 2, width: TAG_PX, height: TAG_PX }}
+                              title={job.cleaner ? `Cleaning ${tagDay} at ${job.scheduledTime}: ${job.cleaner}${done ? " (done)" : ""}` : `Cleaning ${tagDay}: no cleaner assigned. Click to assign one.`}
+                              aria-label={job.cleaner ? `Cleaning job, ${job.cleaner}` : "Cleaning job, no cleaner assigned"}
+                              data-testid={`tag-stay-cleaner-${stay.id}`}
+                            >
+                              {job.cleaner ? cleanerInitials(job.cleaner) : "?"}
+                            </Link>
+                          )}
+                          </Fragment>
                         );
                       })}
                     </div>

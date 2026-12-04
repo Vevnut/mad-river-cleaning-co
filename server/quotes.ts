@@ -2,6 +2,7 @@ import type { Express, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { db } from "./db";
+import { applyChecklist } from "./stay-jobs";
 import { camel, saveInvoice } from "./billing";
 import { invoicePdfFilename, pdfDisposition, renderInvoicePdf } from "./invoice-pdf";
 
@@ -198,6 +199,7 @@ async function createJob(id: number, input: unknown, actor: string) {
     const notes = `From quote ${q.quoteNumber}: ${d.lines.map(l => l.description).join("; ")}`;
     const jobId = await db.insertId(`INSERT INTO jobs (property_id,customer_id,job_type,scheduled_date,scheduled_time,duration_minutes,status,internal_notes,price,rate_type)
       VALUES (?,?,?,?,?,?,'scheduled',?,?,'custom')`, propertyId, customerId, d.jobType, d.scheduledDate, d.scheduledTime, d.durationMinutes, notes, price);
+    await applyChecklist(jobId);
     await db.run("UPDATE quotes SET job_id=?,updated_at=? WHERE id=?", jobId, now(), q.id);
     await activity(q.id, "job_created", actor, `Job #${jobId}`);
     return { id: jobId };

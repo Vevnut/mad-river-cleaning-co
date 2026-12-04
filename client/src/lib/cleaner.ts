@@ -19,14 +19,14 @@ export type CleanerJobSummary = {
 };
 export type CleanerStay = { checkInDate: string; checkOutDate: string; guestCount: number | null } | null;
 export type CleanerJob = CleanerJobSummary & {
-  notes: string | null; damageNotes: string | null; canEdit: boolean;
+  notes: string | null; cleanerNotes: string | null; damageNotes: string | null; canEdit: boolean;
   property: CleanerAddress & {
     unitType: string; bedrooms: number; fullBathrooms: number | null; halfBathrooms: number | null; bathrooms: number;
     maxOccupancy: number; checkInTime: string; checkOutTime: string;
     beds: Record<"king" | "queen" | "full" | "twin" | "bunk" | "sofa", number>;
     entryInstructions: string; accessNotes: string | null; supplyNotes: string | null;
   };
-  checklistItems: { id: number; label: string; isCompleted: boolean }[];
+  checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean }[];
   stays: { lastCheckOut: CleanerStay; nextCheckIn: CleanerStay };
   startedAt: string | null;
   upkeep: { hasHotTub: boolean; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };

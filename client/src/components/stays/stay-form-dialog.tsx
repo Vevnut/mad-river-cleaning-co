@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -138,6 +139,8 @@ export function StayFormDialog({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/stays"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stay-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       toast({ title: isEdit ? "Stay updated" : "Stay added" });
       onOpenChange(false);
     },
@@ -152,6 +155,8 @@ export function StayFormDialog({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/stays"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stay-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       toast({ title: "Stay deleted" });
       setConfirmDeleteOpen(false);
       onOpenChange(false);
@@ -168,9 +173,10 @@ export function StayFormDialog({
           <DialogHeader>
             <DialogTitle>{isEdit ? "Edit Stay" : "New Stay"}</DialogTitle>
             <DialogDescription>
-              Track a guest booking so turnover cleanings can be planned around check-out.
+              Each stay gets a turnover cleaning job on its check-out day. Changing the check-out moves the job; canceling the stay cancels it.
             </DialogDescription>
           </DialogHeader>
+          {isEdit && <StayJobLine stayId={editStay!.id} onOpen={() => onOpenChange(false)} />}
           <Form {...form}>
             <form onSubmit={form.handleSubmit((v) => saveMutation.mutate(v))} className="space-y-4">
               <FormField
@@ -388,5 +394,24 @@ export function StayFormDialog({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+type StayJob = { jobId: number; stayId: number; status: string; scheduledDate: string; scheduledTime: string; cleaner: string | null };
+
+/** The stay's cleaning job: when, who, and a link to it (assign the cleaner there). */
+function StayJobLine({ stayId, onOpen }: { stayId: number; onOpen: () => void }) {
+  const { data = [] } = useQuery<StayJob[]>({ queryKey: ["/api/stay-jobs"] });
+  const job = data.find(j => j.stayId === stayId);
+  if (!job) return null;
+  const day = new Date(`${job.scheduledDate}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="text-stay-job">
+      <span>
+        <span className="font-medium">Cleaning job:</span> {day} at {job.scheduledTime}
+        {" · "}{job.status === "canceled" ? "Canceled" : job.cleaner ?? <span className="text-status-overdue">No cleaner assigned</span>}
+      </span>
+      <Link href={`/jobs/${job.jobId}`} onClick={onOpen} className="text-primary hover:underline">{job.cleaner || job.status === "canceled" ? "Open job" : "Assign a cleaner"}</Link>
+    </div>
   );
 }

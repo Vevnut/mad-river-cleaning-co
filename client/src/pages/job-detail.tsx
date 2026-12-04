@@ -82,6 +82,7 @@ export default function JobDetailPage() {
   const [supplies, setSupplies] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
+  const [cleanerNotes, setCleanerNotes] = useState("");
   const [newChecklistLabel, setNewChecklistLabel] = useState("");
 
   useEffect(() => {
@@ -92,6 +93,7 @@ export default function JobDetailPage() {
       setAssignedStaffId(job.assignedStaffId ? String(job.assignedStaffId) : "none");
       setInternalNotes(job.internalNotes ?? "");
       setCustomerNotes(job.customerNotes ?? "");
+      setCleanerNotes(job.cleanerNotes ?? "");
     }
   }, [job?.id]);
 
@@ -126,6 +128,12 @@ export default function JobDetailPage() {
       const res = await apiRequest("PATCH", `/api/checklist-items/${id}`, { isCompleted });
       return res.json();
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "checklist"] }),
+  });
+
+  // Required items must be ticked before the cleaner can mark the job complete.
+  const setRequired = useMutation({
+    mutationFn: async ({ id, required }: { id: number; required: boolean }) => (await apiRequest("PATCH", `/api/checklist-items/${id}`, { required })).json(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "checklist"] }),
   });
 
@@ -164,6 +172,7 @@ export default function JobDetailPage() {
     updateJob.mutate({
       internalNotes: internalNotes || null,
       customerNotes: customerNotes || null,
+      cleanerNotes: cleanerNotes || null,
     });
   };
 
@@ -384,8 +393,16 @@ export default function JobDetailPage() {
                       {item.label}
                     </span>
                     <button
+                      onClick={() => setRequired.mutate({ id: item.id, required: !item.required })}
+                      className={`rounded px-1.5 py-0.5 text-xs ${item.required ? "bg-status-overdue-bg font-medium text-status-overdue" : "text-muted-foreground/70 hover:text-foreground"}`}
+                      title={item.required ? "Required: the cleaner must tick this before completing. Click to make optional." : "Click to make this required"}
+                      data-testid={`button-required-checklist-${item.id}`}
+                    >
+                      {item.required ? "Required" : "Optional"}
+                    </button>
+                    <button
                       onClick={() => deleteChecklistItem.mutate(item.id)}
-                      className="text-muted-foreground/50 opacity-0 group-hover:opacity-100 hover:text-destructive transition-opacity"
+                      className="rounded p-1 text-muted-foreground/60 hover:text-destructive" aria-label={`Remove ${item.label}`} title="Remove this item from this job"
                       data-testid={`button-remove-checklist-${item.id}`}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -423,6 +440,10 @@ export default function JobDetailPage() {
         </Card>
       </div>
 
+      {job.stayId && <p className="text-sm text-muted-foreground" data-testid="text-job-stay">
+        This is the turnover cleaning for a guest stay. It moves when the stay's check-out date changes. <Link href="/stays" className="text-primary hover:underline">See stays</Link>
+      </p>}
+
       {/* Supplies used */}
       <Card>
         <CardHeader className="pb-3">
@@ -443,6 +464,26 @@ export default function JobDetailPage() {
       </Card>
 
       <CleanerActivity jobId={jobId} />
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Notes for the cleaner</CardTitle>
+          <p className="text-xs text-muted-foreground">Shown to the cleaner on this job, under "From the office". Never on invoices.</p>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <Textarea
+            value={cleanerNotes}
+            onChange={(e) => setCleanerNotes(e.target.value)}
+            rows={3}
+            className="text-sm"
+            placeholder="e.g. Owner arriving at 3pm, strip the bunk beds too, leave the welcome basket on the counter..."
+            data-testid="textarea-cleaner-notes"
+          />
+          <Button size="sm" variant="outline" onClick={handleSaveNotes} disabled={updateJob.isPending} data-testid="button-save-cleaner-notes">
+            Save Notes
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Notes: internal vs customer-visible */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -467,7 +508,7 @@ export default function JobDetailPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Customer-Visible Notes</CardTitle>
-            <p className="text-xs text-muted-foreground">Shown to the customer on invoices/communications.</p>
+            <p className="text-xs text-muted-foreground">Shown to the customer on invoices, and to the cleaner.</p>
           </CardHeader>
           <CardContent className="space-y-2">
             <Textarea
