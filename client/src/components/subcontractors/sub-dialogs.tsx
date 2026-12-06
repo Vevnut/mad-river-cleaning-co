@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { SUB_PAYMENT_METHODS, type Subcontractor, type SubJob } from "@shared/subcontractors";
+import { SUB_PAYMENT_METHODS, type Subcontractor, type SubJob, type SubPayment } from "@shared/subcontractors";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { businessDate, formatDate, formatMoney } from "@/lib/format";
@@ -98,11 +98,14 @@ export function SubcontractorDialog({ open, onOpenChange, subcontractor, onSaved
   );
 }
 
-export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], suggested }: {
-  open: boolean; onOpenChange: (v: boolean) => void; subcontractor: Subcontractor; jobs?: SubJob[]; suggested?: number;
+/** Records a payment, or with `payment` fixes one already recorded (a mis-click or wrong amount). */
+export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], suggested, payment }: {
+  open: boolean; onOpenChange: (v: boolean) => void; subcontractor: Subcontractor; jobs?: SubJob[]; suggested?: number; payment?: SubPayment | null;
 }) {
   const { toast } = useToast();
-  const blank = () => ({ paidDate: businessDate(), amount: suggested && suggested > 0 ? suggested.toFixed(2) : "", method: "check", reference: "", jobId: "none", note: "" });
+  const blank = () => payment
+    ? { paidDate: payment.paidDate, amount: payment.amount.toFixed(2), method: payment.method ?? "other", reference: payment.reference ?? "", jobId: payment.jobId ? String(payment.jobId) : "none", note: payment.note ?? "" }
+    : { paidDate: businessDate(), amount: suggested && suggested > 0 ? suggested.toFixed(2) : "", method: "check", reference: "", jobId: "none", note: "" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -114,13 +117,13 @@ export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], su
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      await apiRequest("POST", "/api/subcontractor-payments", {
+      await apiRequest(payment ? "PATCH" : "POST", payment ? `/api/subcontractor-payments/${payment.id}` : "/api/subcontractor-payments", {
         subcontractorId: subcontractor.id, paidDate: f.paidDate, amount: Number(f.amount), method: f.method,
         reference: f.reference.trim() || null, note: f.note.trim() || null, jobId: f.jobId === "none" ? null : Number(f.jobId),
       });
       refreshSubcontractors();
       queryClient.invalidateQueries({ queryKey: ["/api/subcontractors", subcontractor.id] });
-      toast({ title: `Payment to ${subcontractor.name} recorded` });
+      toast({ title: payment ? "Payment updated" : `Payment to ${subcontractor.name} recorded` });
       onOpenChange(false);
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
@@ -130,8 +133,8 @@ export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], su
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Record payment</DialogTitle>
-          <DialogDescription>Money you paid {subcontractor.name}. It counts toward their 1099 total and your expenses.</DialogDescription>
+          <DialogTitle>{payment ? "Edit payment" : "Record payment"}</DialogTitle>
+          <DialogDescription>{payment ? `Fix this payment to ${subcontractor.name}. Their totals and 1099 amount update to match.` : `Money you paid ${subcontractor.name}. It counts toward their 1099 total and your expenses.`}</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4" data-testid="form-sub-payment">
           <div className="grid grid-cols-2 gap-4">
@@ -147,7 +150,7 @@ export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], su
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={busy || !(Number(f.amount) > 0)} data-testid="button-save-payment">{busy ? "Saving…" : "Record payment"}</Button>
+            <Button type="submit" disabled={busy || !(Number(f.amount) > 0)} data-testid="button-save-payment">{busy ? "Saving…" : payment ? "Save changes" : "Record payment"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -158,6 +158,17 @@ export function registerSubcontractors(app: Express) {
     const info = (await db.run("INSERT INTO subcontractor_payments (subcontractor_id,paid_date,amount,method,reference,job_id,note,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id", d.subcontractorId, d.paidDate, cents(d.amount), d.method, d.reference, d.jobId, d.note, now(), actor(res)));
     res.status(201).json(payment((await db.get("SELECT * FROM subcontractor_payments WHERE id=?", info.rows[0].id))));
   });
+  // Fix a payment entered wrong (amount, date, method, reference, job or note). It stays with the same subcontractor.
+  app.patch("/api/subcontractor-payments/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    const old = Number.isSafeInteger(id) ? (await db.get("SELECT * FROM subcontractor_payments WHERE id=?", id)) as any : undefined;
+    if (!old) fail(404, "Payment not found");
+    const d = parse(paymentSchema, { ...(req.body ?? {}), subcontractorId: Number(old.subcontractor_id) });
+    if (d.jobId && !(await exists("jobs", d.jobId))) fail(400, "That job no longer exists.");
+    await db.run("UPDATE subcontractor_payments SET paid_date=?, amount=?, method=?, reference=?, job_id=?, note=? WHERE id=?",
+      d.paidDate, cents(d.amount), d.method, d.reference, d.jobId, d.note, id);
+    res.json(payment(await db.get("SELECT * FROM subcontractor_payments WHERE id=?", id)));
+  });
   app.delete("/api/subcontractor-payments/:id", async (req, res) => {
     const id = Number(req.params.id);
     if (!(await exists("subcontractor_payments", id))) fail(404, "Payment not found");

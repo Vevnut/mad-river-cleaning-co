@@ -30,6 +30,7 @@ export default function SubcontractorDetailPage() {
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [removePayment, setRemovePayment] = useState<SubPayment | null>(null);
+  const [editPayment, setEditPayment] = useState<SubPayment | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const year = Number(businessDate().slice(0, 4));
 
@@ -123,13 +124,16 @@ export default function SubcontractorDetailPage() {
           <CardContent>
             {payments.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="empty-sub-payments">No payments recorded yet.</p> : (
               <div className="overflow-hidden rounded-md border"><Table data-testid="table-sub-payments">
-                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Details</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Details</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
                 <TableBody>{payments.map(p => (
                   <TableRow key={p.id} data-testid={`row-sub-payment-${p.id}`}>
                     <TableCell className="whitespace-nowrap align-top text-sm tabular-nums">{formatDate(p.paidDate)}</TableCell>
                     <TableCell className="align-top text-xs text-muted-foreground">{[methodLabel(p.method), p.reference, p.jobId ? jobs.find(j => j.jobId === p.jobId)?.propertyName : null, p.note].filter(Boolean).join(" · ") || "—"}</TableCell>
                     <TableCell className="whitespace-nowrap text-right align-top text-sm font-medium tabular-nums">{formatMoney(p.amount)}</TableCell>
-                    <TableCell className="align-top"><Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Remove payment" onClick={() => setRemovePayment(p)} data-testid={`button-remove-payment-${p.id}`}><Trash2 className="h-3.5 w-3.5" /></Button></TableCell>
+                    <TableCell className="align-top whitespace-nowrap">
+                      <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Edit payment" title="Edit payment" onClick={() => setEditPayment(p)} data-testid={`button-edit-payment-${p.id}`}><Pencil className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Remove payment" title="Remove payment" onClick={() => setRemovePayment(p)} data-testid={`button-remove-payment-${p.id}`}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    </TableCell>
                   </TableRow>
                 ))}</TableBody>
               </Table></div>
@@ -144,6 +148,7 @@ export default function SubcontractorDetailPage() {
 
       <SubcontractorDialog open={editing} onOpenChange={setEditing} subcontractor={s} onSaved={refresh} />
       <PaymentDialog open={paying} onOpenChange={setPaying} subcontractor={s} jobs={jobs} suggested={s.owed} />
+      <PaymentDialog open={!!editPayment} onOpenChange={o => { if (!o) setEditPayment(null); }} subcontractor={s} jobs={jobs} payment={editPayment} />
       <AlertDialog open={!!removePayment} onOpenChange={v => !v && setRemovePayment(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

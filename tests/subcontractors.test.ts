@@ -71,6 +71,16 @@ try {
   s = (await call("GET", "/api/subcontractors")).body.find((x: any) => x.id === a.body.id);
   await check("owed and paid-this-year update", s.paid === 100 && s.owed === -15 && s.paidThisYear === 60);
 
+  // Fixing a mis-entered payment.
+  const fixed = await call("PATCH", `/api/subcontractor-payments/${p1.body.id}`, { paidDate: "2026-09-24", amount: 65, method: "zelle", reference: "ZL-9", jobId: done, note: "corrected" });
+  await check("a payment can be edited", fixed.status === 200 && fixed.body.amount === 65 && fixed.body.method === "zelle" && fixed.body.paidDate === "2026-09-24" && fixed.body.note === "corrected");
+  s = (await call("GET", "/api/subcontractors")).body.find((x: any) => x.id === a.body.id);
+  await check("totals follow the edit", s.paid === 105 && s.owed === -20 && s.paidThisYear === 65);
+  const moved = await call("PATCH", `/api/subcontractor-payments/${p1.body.id}`, { subcontractorId: 999999, paidDate: "2026-09-25", amount: 60, method: "check", reference: "#1042", jobId: done });
+  await check("an edit can't move a payment to someone else", moved.status === 200 && moved.body.subcontractorId === a.body.id && moved.body.amount === 60);
+  await check("an edit still needs a real amount", (await call("PATCH", `/api/subcontractor-payments/${p1.body.id}`, { paidDate: "2026-09-25", amount: 0 })).status === 400);
+  await check("editing a missing payment is 404", (await call("PATCH", "/api/subcontractor-payments/999999", { paidDate: "2026-09-25", amount: 5 })).status === 404);
+
   const detail = await call("GET", `/api/subcontractors/${a.body.id}`);
   await check("detail lists jobs and payments", detail.body.jobs.length === 2 && detail.body.payments.length === 2 && detail.body.jobs[0].jobId === later);
   await check("subcontractors with history can't be deleted", (await call("DELETE", `/api/subcontractors/${a.body.id}`)).status === 409);
