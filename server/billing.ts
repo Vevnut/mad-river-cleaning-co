@@ -191,6 +191,7 @@ const paymentSchema = z.object({
 });
 const MANUAL_METHODS = ["cash", "check", "venmo", "zelle", "bank_transfer", "manual_card", "other"] as const;
 const paymentEditSchema = z.object({
+  amount: money.refine(n => cents(n) > 0 && cents(n) / 100 === n, "Use a positive amount with at most two decimals").optional(),
   method: z.enum(MANUAL_METHODS).optional(), paidDate: date.optional(),
   reference: z.string().max(200).nullable().optional(), note: z.string().max(4000).optional(),
 });
@@ -495,7 +496,17 @@ export function registerBilling(app: Express) {
       if (inv.status === "canceled") fail(409, "This invoice is void, so its payments can't change.");
       const changes: Record<string, any> = {};
       for (const k of ["method", "paidDate", "reference", "note"] as const) if (d[k] !== undefined && d[k] !== p[k]) changes[k] = d[k];
+      if (d.amount !== undefined && cents(d.amount) !== cents(p.amount)) changes.amount = d.amount;
       if (!Object.keys(changes).length) return p;
+      if (changes.amount !== undefined) {
+        // The invoice's paid total moves by the difference; it can't go past the invoice total.
+        const paid = cents(inv.amountPaid) - cents(p.amount) + cents(changes.amount);
+        if (paid > cents(inv.total)) fail(400, `That's more than the invoice total. At most ${dollars(cents(inv.total) - (cents(inv.amountPaid) - cents(p.amount))).toFixed(2)} can be on this payment.`);
+        await update("invoices", inv.id, {
+          amountPaid: dollars(paid), paidAt: paid >= cents(inv.total) ? (inv.paidAt ?? now()) : null, updatedAt: now(),
+          status: paid >= cents(inv.total) ? "paid" : paid > 0 ? "partial" : inv.sentAt ? "sent" : "draft",
+        });
+      }
       await update("payments", p.id, changes);
       await activity(inv.id, "payment_edited", { amount: p.amount, from: Object.fromEntries(Object.keys(changes).map(k => [k, p[k]])), to: changes }, res.locals.user.email);
       return one("payments", p.id);

@@ -45,7 +45,17 @@ try {
   check("the date can be fixed", (await call("PATCH", `/api/payments/${p.id}`, { paidDate: "2026-11-18" })).body.paidDate === "2026-11-18");
   check("a bad date is refused", (await call("PATCH", `/api/payments/${p.id}`, { paidDate: "2026-02-30" })).status === 400);
   check("an unknown method is refused", (await call("PATCH", `/api/payments/${p.id}`, { method: "bitcoin" })).status === 400);
-  check("the amount can't be changed this way", (await call("PATCH", `/api/payments/${p.id}`, { amount: 5 })).body.amount === 200);
+  // The amount can be fixed too; the invoice's paid total and status follow.
+  const lowered = await call("PATCH", `/api/payments/${p.id}`, { amount: 150 });
+  let invNow = (await call("GET", `/api/invoices/${inv.id}`)).body;
+  check("lowering the amount leaves the invoice part-paid", lowered.status === 200 && lowered.body.amount === 150 && invNow.amountPaid === 150 && invNow.status === "partial" && invNow.balanceDue === 50);
+  check("the amount change is in the history", (await call("GET", `/api/invoices/${inv.id}/activity`)).body.some((h: any) => h.activityType === "payment_edited" && JSON.parse(h.details).to.amount === 150 && JSON.parse(h.details).from.amount === 200));
+  check("an amount past the invoice total is refused", (await call("PATCH", `/api/payments/${p.id}`, { amount: 250 })).status === 400);
+  check("a zero amount is refused", (await call("PATCH", `/api/payments/${p.id}`, { amount: 0 })).status === 400);
+  check("more than two decimals is refused", (await call("PATCH", `/api/payments/${p.id}`, { amount: 10.005 })).status === 400);
+  await call("PATCH", `/api/payments/${p.id}`, { amount: 200 });
+  invNow = (await call("GET", `/api/invoices/${inv.id}`)).body;
+  check("raising it back marks the invoice paid again", invNow.amountPaid === 200 && invNow.status === "paid" && !!invNow.paidAt);
   check("a missing payment is 404", (await call("PATCH", "/api/payments/999999", { method: "zelle" })).status === 404);
 
   const online = await db.insertId("INSERT INTO payments (invoice_id,amount,method,paid_date,provider,provider_transaction_id,status,created_at) VALUES (?,?,?,?,?,?,?,?)", (await make()).id, 50, "card", "2026-11-20", "stripe", "pi_test_1", "succeeded", new Date().toISOString());
