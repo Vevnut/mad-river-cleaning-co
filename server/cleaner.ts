@@ -6,6 +6,7 @@ import { subcontractorPay } from "./subcontractors";
 import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto } from "./job-photos";
 import { tasksFor } from "./upkeep";
 import { supplyRow, SUPPLY_SELECT, adjustSupply } from "./supplies";
+import { registerCleanerTimeOff } from "./time-off";
 
 /**
  * Cleaner logins. A cleaner account is linked to one staff member or one
@@ -16,17 +17,17 @@ import { supplyRow, SUPPLY_SELECT, adjustSupply } from "./supplies";
  * other route stays owner-only. Owners manage the logins under /api/team/cleaners.
  */
 function fail(status: number, message: string): never { throw Object.assign(new Error(message), { status }); }
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 /** How far back and ahead My jobs looks. */
 export const PAST_DAYS = 14, AHEAD_DAYS = 60;
 /** Jobs a cleaner can still update. Invoiced jobs are locked; canceled jobs aren't shown at all. */
 const OPEN = ["scheduled", "in_progress", "completed"];
 
-type Me = { email: string; staffId: number | null; subcontractorId: number | null; name: string };
+export type Me = { email: string; staffId: number | null; subcontractorId: number | null; name: string };
 
 /** The signed-in cleaner. Their staff or subcontractor record must still be active. */
-async function me(res: Response): Promise<Me> {
+export async function me(res: Response): Promise<Me> {
   const u = res.locals.user;
   if (u.role !== "cleaner") fail(403, "My jobs is for cleaner logins.");
   const person = u.staff_id
@@ -40,7 +41,8 @@ async function me(res: Response): Promise<Me> {
 const JOBS = `SELECT j.*, p.name property_name, p.address_line1, p.address_line2, p.city, p.state, p.zip,
     c.name customer_name, a.subcontractor_id sub_id, a.pay sub_pay,
     (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id) checklist_total,
-    (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id AND k.is_completed=1) checklist_done
+    (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id AND k.is_completed=1) checklist_done,
+    (SELECT count(*) FROM job_issues i WHERE i.job_id=j.id AND i.from_office=1 AND i.seen_at IS NULL) unread_messages
   FROM jobs j JOIN properties p ON p.id=j.property_id JOIN customers c ON c.id=j.customer_id
   LEFT JOIN job_subcontractors a ON a.job_id=j.id
   WHERE j.status<>'canceled' AND ((@staff::bigint IS NOT NULL AND j.assigned_staff_id=@staff) OR (@sub::bigint IS NOT NULL AND a.subcontractor_id=@sub))`;
@@ -49,7 +51,9 @@ const who = (m: Me) => ({ staff: m.staffId, sub: m.subcontractorId });
 function summary(r: any, m: Me) {
   return {
     id: r.id, scheduledDate: r.scheduled_date, scheduledTime: r.scheduled_time, durationMinutes: r.duration_minutes,
-    jobType: r.job_type, status: r.status, completedAt: r.completed_at,
+    jobType: r.job_type, status: r.status, startedAt: r.started_at ?? null, completedAt: r.completed_at,
+    // Replies from the office the cleaner hasn't opened yet.
+    unreadMessages: Number(r.unread_messages ?? 0),
     property: { name: r.property_name, addressLine1: r.address_line1, addressLine2: r.address_line2, city: r.city, state: r.state, zip: r.zip },
     customerName: r.customer_name,
     // Pay is the subcontractor's own; staff pay isn't tracked in the app.
@@ -91,6 +95,7 @@ async function detail(r: any, m: Me) {
       maxOccupancy: p.max_occupancy, checkInTime: p.check_in_time, checkOutTime: p.check_out_time,
       beds: { king: p.bed_king, queen: p.bed_queen, full: p.bed_full, twin: p.bed_twin, bunk: p.bed_bunk, sofa: p.bed_sofa },
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
+      wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
     },
     checklistItems: (await db.all("SELECT id, label, is_completed, required FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
       .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required) })),
@@ -103,7 +108,8 @@ async function detail(r: any, m: Me) {
     supplies: (await db.all(`${SUPPLY_SELECT} WHERE s.property_id=? ORDER BY lower(s.name), s.id`, r.property_id))
       .map(s => { const { updatedBy, flaggedBy, notes, ...rest } = supplyRow(s); return { ...rest, notes, flaggedByMe: flaggedBy === m.email }; }),
     issues: (await db.all("SELECT * FROM job_issues WHERE job_id=? ORDER BY created_at, id", r.id))
-      .map(i => ({ id: Number(i.id), body: i.body, createdAt: i.created_at, mine: i.created_by === m.email, resolved: !!i.resolved_at })),
+      .map(i => ({ id: Number(i.id), body: i.body, createdAt: i.created_at, mine: i.created_by === m.email, resolved: !Number(i.from_office) && !!i.resolved_at,
+        fromOffice: !!Number(i.from_office), author: Number(i.from_office) ? (i.created_by_name || "Office") : i.created_by_name || "" })),
   };
 }
 
@@ -178,8 +184,10 @@ export function registerCleaner(app: Express) {
   });
 
   app.get("/api/cleaner/jobs/:id", async (req, res) => {
-    const m = await me(res);
-    res.json(await detail(await myJob(m, Number(req.params.id)), m));
+    const m = await me(res), r = await myJob(m, Number(req.params.id));
+    // Opening the job is reading the office's replies on it.
+    await db.run("UPDATE job_issues SET seen_at=? WHERE job_id=? AND from_office=1 AND seen_at IS NULL", new Date().toISOString(), r.id);
+    res.json(await detail(r, m));
   });
 
   app.patch("/api/cleaner/jobs/:id", async (req, res) => {
@@ -299,6 +307,8 @@ export function registerCleaner(app: Express) {
     await deleteJobPhoto(photo);
     res.status(204).send();
   });
+
+  registerCleanerTimeOff(app);
 
   // ---- Owners: managing cleaner logins ----
   app.get("/api/team/cleaners", async (_req, res) => {

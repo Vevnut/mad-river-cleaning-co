@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, MessageSquareWarning, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
+import { AlertTriangle, CheckCircle2, MessageSquare, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
 import { daysBetween, upkeepState } from "@shared/upkeep";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,16 +73,24 @@ export function HouseSuppliesSection({ job, send, busy }: { job: CleanerJob; sen
   </Section>;
 }
 
-/** Messages to the office about problems at the house. */
+/** Messages with the office about this job: the cleaner's on the right, the office's replies on the left. */
 export function IssuesSection({ job, send, busy }: { job: CleanerJob; send: Send; busy: boolean }) {
   const [text, setText] = useState("");
-  return <Section icon={<MessageSquareWarning className="h-4 w-4 text-primary" />} title="Message the office" testId="cleaner-issues">
-    {job.issues.map(i => <div key={i.id} className="rounded-md border p-2">
-      <p className="whitespace-pre-wrap">{i.body}</p>
-      <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">{new Date(i.createdAt).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" })} · {clockTime(i.createdAt)}{!i.mine && " · from another cleaner"}
-        {i.resolved && <span className="ml-1 inline-flex items-center gap-1 text-status-completed"><CheckCircle2 className="h-3 w-3" />Handled</span>}</p>
-    </div>)}
-    <Textarea rows={3} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder="Something broken, missing linens, a guest mess… The office sees this right away." aria-label="Message the office" />
+  const when = (iso: string) => `${new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" })} · ${clockTime(iso)}`;
+  return <Section icon={<MessageSquare className="h-4 w-4 text-primary" />} title="Messages with the office" testId="cleaner-issues">
+    {job.issues.length > 0 && <div className="space-y-2" data-testid="cleaner-message-thread">{job.issues.map(i => i.fromOffice
+      ? <div key={i.id} className="mr-8 rounded-lg rounded-tl-sm border border-primary/30 bg-primary/10 p-2" data-testid={`message-office-${i.id}`}>
+          <p className="text-xs font-semibold text-primary">{i.author}</p>
+          <p className="whitespace-pre-wrap">{i.body}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{when(i.createdAt)}</p>
+        </div>
+      : <div key={i.id} className="ml-8 rounded-lg rounded-tr-sm border bg-muted/40 p-2" data-testid={`message-mine-${i.id}`}>
+          {!i.mine && <p className="text-xs font-semibold text-muted-foreground">{i.author || "Another cleaner"}</p>}
+          <p className="whitespace-pre-wrap">{i.body}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">{when(i.createdAt)}
+            {i.resolved && <span className="ml-1 inline-flex items-center gap-1 text-status-completed"><CheckCircle2 className="h-3 w-3" />Handled</span>}</p>
+        </div>)}</div>}
+    <Textarea rows={3} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder="A question, something broken, missing linens, a guest mess… The office sees this right away and can reply here." aria-label="Message the office" />
     <Button className="h-11 w-full" disabled={busy || !text.trim()} onClick={async () => { if (await send(`/api/cleaner/jobs/${job.id}/issues`, { body: text }, "Sent to the office")) setText(""); }} data-testid="button-cleaner-send-issue">Send to office</Button>
     <p className="text-xs text-muted-foreground">For damage, add photos under Damage too. For anything urgent, call the office.</p>
   </Section>;

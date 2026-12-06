@@ -66,6 +66,10 @@ function defaults(customerId?: number): FormValues {
     entryInstructions: "",
     accessNotes: "",
     supplyNotes: "",
+    wifiNetwork: "",
+    wifiPassword: "",
+    parkingNotes: "",
+    houseNotes: "",
     cleaningFrequency: "turnover",
     basePrice: 0,
     photoUrl: null,
@@ -126,6 +130,10 @@ export function PropertyFormDialog({
               entryInstructions: property.entryInstructions,
               accessNotes: property.accessNotes ?? "",
               supplyNotes: property.supplyNotes ?? "",
+              wifiNetwork: property.wifiNetwork ?? "",
+              wifiPassword: property.wifiPassword ?? "",
+              parkingNotes: property.parkingNotes ?? "",
+              houseNotes: property.houseNotes ?? "",
               cleaningFrequency: property.cleaningFrequency,
               basePrice: property.basePrice,
               photoUrl: property.photoUrl,
@@ -143,6 +151,10 @@ export function PropertyFormDialog({
         addressLine2: values.addressLine2 || null,
         accessNotes: values.accessNotes || null,
         supplyNotes: values.supplyNotes || null,
+        wifiNetwork: values.wifiNetwork?.trim() || null,
+        wifiPassword: values.wifiPassword?.trim() || null,
+        parkingNotes: values.parkingNotes?.trim() || null,
+        houseNotes: values.houseNotes?.trim() || null,
       };
       if (isEdit && property) {
         const res = await apiRequest("PATCH", `/api/properties/${property.id}`, payload);
@@ -524,6 +536,64 @@ export function PropertyFormDialog({
                 </FormItem>
               )}
             />
+
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-sm font-medium">For the cleaner <span className="font-normal text-muted-foreground">(shown on their jobs at this house)</span></p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="wifiNetwork"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Wi-Fi network</FormLabel>
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} placeholder="Network name" data-testid="input-wifiNetwork" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="wifiPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Wi-Fi password</FormLabel>
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} placeholder="" data-testid="input-wifiPassword" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+              </div>
+            <FormField
+              control={form.control}
+              name="parkingNotes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Parking</FormLabel>
+                  <FormControl>
+                    <Textarea {...field} value={field.value ?? ""} rows={2} placeholder="Where to park, where not to" data-testid="input-parkingNotes" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="houseNotes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Good to know</FormLabel>
+                  <FormControl>
+                    <Textarea {...field} value={field.value ?? ""} rows={3} placeholder="Quirks: sticky door, breaker box, where the vacuum lives…" data-testid="input-houseNotes" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            </div>
 
             <FormField
               control={form.control}

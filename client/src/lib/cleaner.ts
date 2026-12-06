@@ -14,7 +14,7 @@ export const dial = (phone: string) => phone.replace(/[^\d+]/g, "");
 export type CleanerAddress = { name: string; addressLine1: string; addressLine2: string | null; city: string; state: string; zip: string };
 export type CleanerJobSummary = {
   id: number; scheduledDate: string; scheduledTime: string; durationMinutes: number; jobType: string;
-  status: "scheduled" | "in_progress" | "completed" | "invoiced"; completedAt: string | null;
+  status: "scheduled" | "in_progress" | "completed" | "invoiced"; startedAt: string | null; completedAt: string | null; unreadMessages: number;
   property: CleanerAddress; customerName: string; pay: number | null; checklist: { done: number; total: number };
 };
 export type CleanerStay = { checkInDate: string; checkOutDate: string; guestCount: number | null } | null;
@@ -25,23 +25,34 @@ export type CleanerJob = CleanerJobSummary & {
     maxOccupancy: number; checkInTime: string; checkOutTime: string;
     beds: Record<"king" | "queen" | "full" | "twin" | "bunk" | "sofa", number>;
     entryInstructions: string; accessNotes: string | null; supplyNotes: string | null;
+    wifiNetwork: string | null; wifiPassword: string | null; parkingNotes: string | null; houseNotes: string | null;
   };
   checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean }[];
   stays: { lastCheckOut: CleanerStay; nextCheckIn: CleanerStay };
   startedAt: string | null;
   upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };
   supplies: CleanerSupply[];
-  issues: { id: number; body: string; createdAt: string; mine: boolean; resolved: boolean }[];
+  issues: { id: number; body: string; createdAt: string; mine: boolean; resolved: boolean; fromOffice: boolean; author: string }[];
 };
 export type CleanerSupply = { id: number; name: string; quantity: number; unit: string; reorderAt: number | null; notes: string; low: boolean; flaggedAt: string | null; flaggedByMe: boolean };
+export type CleanerTimeOff = { id: number; startDate: string; endDate: string; note: string; jobs: { id: number; scheduledDate: string; propertyName: string }[] };
 export type CleanerHistory = { jobs: CleanerJobSummary[]; payments: { paidDate: string; amount: number; method: string | null }[] };
 
 /** "2:05 PM" from an ISO timestamp, in the business's time zone. */
 export const clockTime = (iso: string) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
 /** "1 hr 25 min" between two ISO timestamps. */
 export function elapsed(from: string, to: string) {
-  const mins = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60000));
-  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} hr${mins % 60 ? ` ${mins % 60} min` : ""}`;
+  return duration(Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60000)));
+}
+/** "1 hr 25 min" for a number of minutes. */
+export const duration = (mins: number) => mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} hr${mins % 60 ? ` ${mins % 60} min` : ""}`;
+/** Longer than this between Start and Finish means someone forgot to tap Finish, so it isn't counted. */
+export const MAX_TRACKED_MINUTES = 16 * 60;
+/** Minutes on site for a finished job, or null when it wasn't timed (or the time can't be right). */
+export function minutesOnSite(j: { startedAt: string | null; completedAt: string | null }): number | null {
+  if (!j.startedAt || !j.completedAt) return null;
+  const mins = Math.round((Date.parse(j.completedAt) - Date.parse(j.startedAt)) / 60000);
+  return mins >= 0 && mins <= MAX_TRACKED_MINUTES ? mins : null;
 }
 
 const JOB_TYPES: Record<string, string> = {

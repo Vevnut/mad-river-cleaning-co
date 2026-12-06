@@ -38,6 +38,7 @@ import { registerExpenses } from "./expenses";
 import { registerUpkeep } from "./upkeep";
 import { registerSupplies } from "./supplies";
 import { registerJobIssues } from "./job-issues";
+import { registerTimeOff } from "./time-off";
 import { registerChecklists, syncStayJob, jobForStay, cancelJobOfDeletedStay, applyChecklist } from "./stay-jobs";
 import { registerSubcontractors } from "./subcontractors";
 import { registerCalendar, registerPublicCalendar } from "./calendar";
@@ -66,6 +67,7 @@ export async function registerRoutes(
   registerUpkeep(app);
   registerSupplies(app);
   registerJobIssues(app);
+  registerTimeOff(app);
   registerChecklists(app);
   registerSubcontractors(app);
   registerCalendar(app);

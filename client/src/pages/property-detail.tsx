@@ -180,6 +180,24 @@ export default function PropertyDetailPage() {
               <p>{property.accessNotes}</p>
             </div>
           )}
+          {(property.wifiNetwork || property.wifiPassword) && (
+            <div data-testid="text-property-wifi">
+              <p className="text-xs font-medium text-muted-foreground">Wi-Fi</p>
+              <p>{property.wifiNetwork}{property.wifiNetwork && property.wifiPassword && " · "}{property.wifiPassword && <span className="font-mono">{property.wifiPassword}</span>}</p>
+            </div>
+          )}
+          {property.parkingNotes && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Parking</p>
+              <p className="whitespace-pre-wrap">{property.parkingNotes}</p>
+            </div>
+          )}
+          {property.houseNotes && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Good to know (cleaners see this)</p>
+              <p className="whitespace-pre-wrap">{property.houseNotes}</p>
+            </div>
+          )}
         </div>
       </Section>
 

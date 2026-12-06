@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Choice, Field, rateOptions } from "@/components/billing-fields";
 import { useSubcontractors } from "@/components/subcontractors/sub-dialogs";
+import { isOff, useTimeOff } from "@/components/jobs/cleaner-activity";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -96,8 +97,6 @@ export function JobFormDialog({
     const sub = subs.find((x) => String(x.id) === v);
     setSubPay(sub && sub.defaultPay != null && sub.payType === "per_job" ? String(sub.defaultPay) : "");
   };
-  const subOptions = [{ value: "none", label: "Not hired out" }, ...subs.filter((x) => x.active).map((x) => ({ value: String(x.id), label: x.name }))];
-
   // NOTE: zod v4 + z.coerce fields produce a resolver whose inferred input
   // type (pre-coercion) differs from FormValues (post-coercion) enough that
   // TS can't unify them structurally. Runtime validation is fully correct;
@@ -107,6 +106,12 @@ export function JobFormDialog({
     resolver: zodResolver(formSchema) as any,
     defaultValues: DEFAULTS,
   });
+  // Who has marked the job's day off (from the cleaner app).
+  const { data: timeOff = [] } = useTimeOff();
+  const jobDay = form.watch("scheduledDate");
+  const offLabel = (who: { staffId?: number; subcontractorId?: number }) => (isOff(timeOff, jobDay, who) ? " (off this day)" : "");
+  const subOptions = [{ value: "none", label: "Not hired out" }, ...subs.filter((x) => x.active).map((x) => ({ value: String(x.id), label: x.name + offLabel({ subcontractorId: x.id }) }))];
+  const offNow = [form.watch("assignedStaffId") ? isOff(timeOff, jobDay, { staffId: form.watch("assignedStaffId") as number }) : undefined, subId !== "none" ? isOff(timeOff, jobDay, { subcontractorId: Number(subId) }) : undefined].filter(Boolean);
 
   useEffect(() => {
     if (open) {
@@ -349,12 +354,13 @@ export function JobFormDialog({
                   <SelectContent>
                     <SelectItem value="none">Unassigned</SelectItem>
                     {staffList.filter((s) => s.active).map((s) => (
-                      <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                      <SelectItem key={s.id} value={String(s.id)}>{s.name}{offLabel({ staffId: s.id })}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </FormItem>
 
+              {offNow.length > 0 && <p className="text-sm text-status-partial sm:col-span-2" data-testid="text-cleaner-off">{offNow.map(t => `${t!.name} marked ${t!.startDate === t!.endDate ? "this day" : "these days"} off${t!.note ? ` (${t!.note})` : ""}.`).join(" ")}</p>}
               {subs.length > 0 && (
                 <Field label="Subcontractor"><Choice label="Subcontractor" value={subId} options={subOptions} onChange={chooseSub} /></Field>
               )}

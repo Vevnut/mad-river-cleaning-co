@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ArrowLeft, BedDouble, CalendarClock, Check, ChevronDown, Clock, Flag, KeyRound, ListChecks, MapPin, Navigation, Package, Phone, PlayCircle, StickyNote } from "lucide-react";
+import { ArrowLeft, BedDouble, CalendarClock, Car, Check, ChevronDown, Clock, Copy, Flag, Info, KeyRound, ListChecks, MapPin, Navigation, Package, Phone, PlayCircle, StickyNote, Wifi } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,13 @@ function Section({ icon, title, children }: { icon: React.ReactNode; title: stri
   );
 }
 const Text = ({ children }: { children: string }) => <p className="whitespace-pre-wrap">{children}</p>;
+/** One-tap copy for the Wi-Fi password. Some phones block the clipboard; the text is selectable either way. */
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const { toast } = useToast();
+  return <Button type="button" variant="outline" size="sm" className="h-8 gap-1" aria-label={`Copy ${label}`} data-testid="button-copy-wifi"
+    onClick={() => navigator.clipboard?.writeText(value).then(() => toast({ title: `${label} copied` }), () => toast({ title: "Couldn't copy", description: "Press and hold the text to copy it instead." }))}>
+    <Copy className="h-3.5 w-3.5" />Copy</Button>;
+}
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 type StepState = "done" | "current" | "todo";
@@ -149,7 +156,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
           <MapPin className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block text-base font-semibold">Job info</span>
-            {!showInfo && <span className="block truncate text-xs text-muted-foreground">{p.addressLine1}, {p.city} · entry, guests, beds</span>}
+            {!showInfo && <span className="block truncate text-xs text-muted-foreground">{p.addressLine1}, {p.city} · entry, {p.wifiNetwork || p.wifiPassword ? "Wi-Fi, " : ""}guests, beds</span>}
           </span>
           <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${showInfo ? "rotate-180" : ""}`} />
         </button>
@@ -168,6 +175,19 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
             <Text>{p.entryInstructions || "No entry instructions yet. Ask the office."}</Text>
             {p.accessNotes && <Text>{p.accessNotes}</Text>}
           </div>
+          {p.parkingNotes && <div className="space-y-1 border-t pt-3" data-testid="cleaner-parking">
+            <p className="flex items-center gap-2 font-medium"><Car className="h-4 w-4 text-primary" />Parking</p>
+            <Text>{p.parkingNotes}</Text>
+          </div>}
+          {(p.wifiNetwork || p.wifiPassword) && <div className="space-y-1 border-t pt-3" data-testid="cleaner-wifi">
+            <p className="flex items-center gap-2 font-medium"><Wifi className="h-4 w-4 text-primary" />Wi-Fi</p>
+            {p.wifiNetwork && <p>Network: <span className="select-all font-medium">{p.wifiNetwork}</span></p>}
+            {p.wifiPassword && <div className="flex flex-wrap items-center gap-2"><span>Password: <span className="select-all break-all font-mono font-medium">{p.wifiPassword}</span></span><CopyButton value={p.wifiPassword} label="Wi-Fi password" /></div>}
+          </div>}
+          {p.houseNotes && <div className="space-y-1 border-t pt-3" data-testid="cleaner-house-notes">
+            <p className="flex items-center gap-2 font-medium"><Info className="h-4 w-4 text-primary" />Good to know</p>
+            <Text>{p.houseNotes}</Text>
+          </div>}
           {(lastCheckOut || nextCheckIn) && <div className="space-y-1 border-t pt-3">
             <p className="flex items-center gap-2 font-medium"><CalendarClock className="h-4 w-4 text-primary" />Guests</p>
             {lastCheckOut && <p>Last guests check out <strong>{formatDay(lastCheckOut.checkOutDate)}</strong> by {formatTime(p.checkOutTime)}.</p>}

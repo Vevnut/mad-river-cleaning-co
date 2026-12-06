@@ -8,6 +8,7 @@ import { type CleanerMe, dial } from "@/lib/cleaner";
 import CleanerJobsPage from "@/pages/cleaner-jobs";
 import CleanerJobPage from "@/pages/cleaner-job";
 import CleanerHistoryPage from "@/pages/cleaner-history";
+import CleanerTimeOffPage from "@/pages/cleaner-time-off";
 
 /** The whole app for a cleaner login: their jobs, nothing else. Phone-first. */
 export function CleanerShell({ email }: { email: string }) {
@@ -36,6 +37,7 @@ export function CleanerShell({ email }: { email: string }) {
           <Route path="/" component={CleanerJobsPage} />
           <Route path="/job/:id" component={CleanerJobPage} />
           <Route path="/history" component={CleanerHistoryPage} />
+          <Route path="/time-off" component={CleanerTimeOffPage} />
           <Route><Redirect to="/" /></Route>
         </Switch>
       </main>

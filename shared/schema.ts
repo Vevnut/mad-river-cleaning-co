@@ -102,6 +102,11 @@ export const properties = pgTable("properties", {
   entryInstructions: text("entry_instructions").notNull(),
   accessNotes: text("access_notes"),
   supplyNotes: text("supply_notes"),
+  // Shown to the cleaner on their jobs here.
+  wifiNetwork: text("wifi_network"),
+  wifiPassword: text("wifi_password"),
+  parkingNotes: text("parking_notes"),
+  houseNotes: text("house_notes"),
   cleaningFrequency: text("cleaning_frequency", {
     enum: ["weekly", "biweekly", "monthly", "turnover", "one_time"],
   }).notNull(),

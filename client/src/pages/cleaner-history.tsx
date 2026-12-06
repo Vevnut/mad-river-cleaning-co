@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDate, formatMoney } from "@/lib/format";
-import { type CleanerHistory, type CleanerMe, jobTypeLabel } from "@/lib/cleaner";
+import { type CleanerHistory, type CleanerMe, duration, jobTypeLabel, minutesOnSite } from "@/lib/cleaner";
 
 /** Finished jobs from before My jobs' two-week window, up to a year, and payments received. */
 export default function CleanerHistoryPage() {
@@ -42,7 +42,7 @@ export default function CleanerHistoryPage() {
         {jobs.length ? <Card><CardContent className="divide-y p-0">{jobs.map(j => <div key={j.id} className="flex items-center gap-3 px-4 py-3" data-testid={`row-cleaner-history-${j.id}`}>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{j.property.name}</p>
-            <p className="text-xs text-muted-foreground">{formatDate(j.scheduledDate)} · {jobTypeLabel(j.jobType)}</p>
+            <p className="text-xs text-muted-foreground">{formatDate(j.scheduledDate)} · {jobTypeLabel(j.jobType)}{minutesOnSite(j) != null && ` · ${duration(minutesOnSite(j)!)} on site`}</p>
           </div>
           <StatusBadge status={j.status} />
           {j.pay != null && <span className="w-20 text-right font-semibold tabular-nums">{formatMoney(j.pay)}</span>}

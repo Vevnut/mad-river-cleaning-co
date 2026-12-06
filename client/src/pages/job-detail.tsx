@@ -24,7 +24,7 @@ import {
 import { formatMoney, formatDate } from "@/lib/format";
 import { JobPhotos } from "@/components/jobs/job-photos";
 import { JobSubcontractor } from "@/components/jobs/job-subcontractor";
-import { CleanerActivity } from "@/components/jobs/cleaner-activity";
+import { CleanerActivity, isOff, useTimeOff } from "@/components/jobs/cleaner-activity";
 
 const STATUS_ORDER: Job["status"][] = ["scheduled", "in_progress", "completed", "invoiced"];
 const STATUS_LABELS: Record<Job["status"], string> = {
@@ -79,6 +79,7 @@ export default function JobDetailPage() {
   const [scheduledTime, setScheduledTime] = useState("");
   const [durationMinutes, setDurationMinutes] = useState(0);
   const [assignedStaffId, setAssignedStaffId] = useState<string>("none");
+  const { data: timeOff = [] } = useTimeOff();
   const [supplies, setSupplies] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
@@ -348,10 +349,11 @@ export default function JobDetailPage() {
                 <SelectContent>
                   <SelectItem value="none">Unassigned</SelectItem>
                   {staffList.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                    <SelectItem key={s.id} value={String(s.id)}>{s.name}{isOff(timeOff, scheduledDate, { staffId: s.id }) ? " (off this day)" : ""}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {assignedStaffId !== "none" && isOff(timeOff, scheduledDate, { staffId: Number(assignedStaffId) }) && <p className="mt-1 text-xs text-status-partial" data-testid="text-staff-off">Marked this day off in the cleaner app.</p>}
             </div>
             <div className="flex items-center gap-2 text-sm">
               <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
@@ -525,7 +527,7 @@ export default function JobDetailPage() {
         </Card>
       </div>
 
-      <JobSubcontractor jobId={job.id} jobPrice={job.price} />
+      <JobSubcontractor jobId={job.id} jobPrice={job.price} jobDate={job.scheduledDate} />
 
       {/* Damage and final walkthrough photos (private to the workspace) */}
       <JobPhotos
