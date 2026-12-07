@@ -21,7 +21,7 @@ import type {
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { db as sql, getPool } from "./db";
-import { eq, and, gte, lte, type SQL } from "drizzle-orm";
+import { eq, and, gte, lte, asc, type SQL } from "drizzle-orm";
 
 export interface JobFilter {
   status?: string;
@@ -317,7 +317,7 @@ export class DatabaseStorage implements IStorage {
 
   // ---------------- service_checklists ----------------
   async getChecklistItemsByJob(jobId: number): Promise<ServiceChecklist[]> {
-    return db.select().from(serviceChecklists).where(eq(serviceChecklists.jobId, jobId));
+    return db.select().from(serviceChecklists).where(eq(serviceChecklists.jobId, jobId)).orderBy(asc(serviceChecklists.sortOrder), asc(serviceChecklists.id));
   }
   async createChecklistItem(data: InsertServiceChecklist): Promise<ServiceChecklist> {
     return (await db.insert(serviceChecklists).values(data).returning())[0];

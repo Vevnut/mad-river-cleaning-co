@@ -27,7 +27,7 @@ export type CleanerJob = CleanerJobSummary & {
     entryInstructions: string; accessNotes: string | null; supplyNotes: string | null;
     wifiNetwork: string | null; wifiPassword: string | null; parkingNotes: string | null; houseNotes: string | null;
   };
-  checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean }[];
+  checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean; section: string }[];
   stays: { lastCheckOut: CleanerStay; nextCheckIn: CleanerStay };
   startedAt: string | null;
   upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };

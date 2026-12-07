@@ -74,6 +74,33 @@ try {
   const officeMsg = act.issues.find((i: any) => i.fromOffice).id;
   check("an office reply can't be 'reopened' as a cleaner message", (await call(owner, "PATCH", `/api/job-issues/${officeMsg}`, { resolved: false })).status === 404);
 
+  // ---- Checklist rooms ----
+  const rooms = await call(owner, "PUT", `/api/properties/${p.id}/checklist`, { items: [
+    { label: "Take out trash", required: false, section: "" },
+    { label: "Wipe counters", required: true, section: "Kitchen" },
+    { label: "Run dishwasher", required: false, section: "Kitchen" },
+    { label: "Scrub tub", required: false, section: " Main bath " },
+  ] });
+  check("a property checklist saves with rooms", rooms.status === 200 && rooms.body.map((i: any) => i.section).join("|") === "|Kitchen|Kitchen|Main bath");
+  check("room names are limited in length", (await call(owner, "PUT", `/api/properties/${p.id}/checklist`, { items: [{ label: "X", section: "R".repeat(81) }] })).status === 400);
+  const roomJob = await job(ann, day(2));
+  await call(owner, "POST", `/api/properties/${p.id}/checklist/apply`);
+  const jobList = (await call(owner, "GET", `/api/jobs/${roomJob}/checklist`)).body;
+  check("upcoming jobs copy the rooms, in order", jobList.map((i: any) => `${i.section}:${i.label}`).join("|") === ":Take out trash|Kitchen:Wipe counters|Kitchen:Run dishwasher|Main bath:Scrub tub");
+  const added = await call(owner, "POST", "/api/checklist-items", { jobId: roomJob, label: "Restock coffee", isCompleted: false, sortOrder: 3, section: "Kitchen" });
+  check("the office can add a task to a room on one job", added.status === 201 && added.body.section === "Kitchen");
+  const cleanerItems = (await call(annT, "GET", `/api/cleaner/jobs/${roomJob}`)).body.checklistItems;
+  check("the cleaner gets each task's room", cleanerItems.filter((i: any) => i.section === "Kitchen").length === 3 && cleanerItems.some((i: any) => i.section === "Main bath"));
+
+  // ---- Assigning a cleaner shows on the Stays calendar ----
+  const stayId = await db.insertId("INSERT INTO stays (property_id, guest_name, guest_count, platform, check_in_date, check_out_date, status, created_at) VALUES (?,?,?,?,?,?,?,?)", p.id, "Guest", 2, "airbnb", day(8), day(10), "confirmed", now);
+  const stayJob = await db.insertId(`INSERT INTO jobs (property_id, customer_id, job_type, scheduled_date, scheduled_time, duration_minutes, status, price, rate_type, stay_id) VALUES (?,?,?,?,?,?,?,?,?,?)`, p.id, p.customer_id, "turnover", day(10), "10:00", 120, "scheduled", 200, "standard", stayId);
+  check("a stay's job starts with no cleaner", (await call(owner, "GET", "/api/stay-jobs")).body.find((j: any) => j.jobId === stayJob).cleaner === null);
+  await call(owner, "PATCH", `/api/jobs/${stayJob}`, { assignedStaffId: ann });
+  check("assigning staff shows on the stay's tag", (await call(owner, "GET", "/api/stay-jobs")).body.find((j: any) => j.jobId === stayJob).cleaner === "Ann Cleaner");
+  await call(owner, "PUT", `/api/jobs/${stayJob}/subcontractor`, { subcontractorId: ben, pay: 80 });
+  check("adding a subcontractor shows too", (await call(owner, "GET", "/api/stay-jobs")).body.find((j: any) => j.jobId === stayJob).cleaner === "Ann Cleaner + Ben Sub (sub)");
+
   // ---- Time on site ----
   await call(annT, "POST", `/api/cleaner/jobs/${annJob}/start`);
   const sumJob = (await call(annT, "GET", "/api/cleaner/jobs")).body.jobs.find((j: any) => j.id === annJob);

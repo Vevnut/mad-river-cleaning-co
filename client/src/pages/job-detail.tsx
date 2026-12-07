@@ -25,6 +25,7 @@ import { formatMoney, formatDate } from "@/lib/format";
 import { JobPhotos } from "@/components/jobs/job-photos";
 import { JobSubcontractor } from "@/components/jobs/job-subcontractor";
 import { CleanerActivity, isOff, useTimeOff } from "@/components/jobs/cleaner-activity";
+import { groupByRoom } from "@shared/checklist";
 
 const STATUS_ORDER: Job["status"][] = ["scheduled", "in_progress", "completed", "invoiced"];
 const STATUS_LABELS: Record<Job["status"], string> = {
@@ -103,18 +104,24 @@ export default function JobDetailPage() {
       const res = await apiRequest("PATCH", `/api/jobs/${jobId}`, data);
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (_job, data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId] });
-      toast({ title: "Job updated" });
+      queryClient.invalidateQueries({ queryKey: ["/api/stay-jobs"] });
+      queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).includes("cleaner-activity") });
+      toast({ title: "assignedStaffId" in data && Object.keys(data).length === 1 ? (data.assignedStaffId ? "Cleaner assigned" : "Cleaner removed") : "Job updated" });
     },
     onError: (err: Error) => toast({ title: "Failed to update job", description: err.message, variant: "destructive" }),
   });
 
+  const [newChecklistRoom, setNewChecklistRoom] = useState("");
   const addChecklistItem = useMutation({
     mutationFn: async (label: string) => {
+      // Inside a room, it goes right after that room's last task; otherwise at the end.
+      const inRoom = checklist.filter((c) => (c.section ?? "") === newChecklistRoom);
+      const after = inRoom.length ? Math.max(...inRoom.map((c) => c.sortOrder)) : Math.max(-1, ...checklist.map((c) => c.sortOrder));
       const res = await apiRequest("POST", "/api/checklist-items", {
-        jobId, label, isCompleted: false, sortOrder: checklist.length,
+        jobId, label, isCompleted: false, sortOrder: after + 1, section: newChecklistRoom,
       });
       return res.json();
     },
@@ -341,8 +348,8 @@ export default function JobDetailPage() {
               <Input type="number" step={15} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} data-testid="input-detail-duration" />
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">Assigned Staff</label>
-              <Select value={assignedStaffId} onValueChange={setAssignedStaffId}>
+              <label className="text-xs font-medium text-muted-foreground block mb-1">Assigned Staff <span className="font-normal">(saves when you pick)</span></label>
+              <Select value={assignedStaffId} onValueChange={(v) => { setAssignedStaffId(v); updateJob.mutate({ assignedStaffId: v === "none" ? null : Number(v) }); }}>
                 <SelectTrigger data-testid="select-detail-staff">
                   <SelectValue />
                 </SelectTrigger>
@@ -354,12 +361,6 @@ export default function JobDetailPage() {
                 </SelectContent>
               </Select>
               {assignedStaffId !== "none" && isOff(timeOff, scheduledDate, { staffId: Number(assignedStaffId) }) && <p className="mt-1 text-xs text-status-partial" data-testid="text-staff-off">Marked this day off in the cleaner app.</p>}
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="tabular-nums font-medium">{formatMoney(job.price)}</span>
-              <span className="text-xs text-muted-foreground ml-2">{job.rateType === "owner" ? "Owner rate" : job.rateType === "standard" ? "Standard departure rate" : "Custom rate"}</span>
-              <span className="text-muted-foreground capitalize">&middot; {job.jobType.replace("_", " ")}</span>
             </div>
             <Button size="sm" onClick={handleSaveSchedule} disabled={updateJob.isPending} data-testid="button-save-schedule">
               Save Changes
@@ -383,8 +384,12 @@ export default function JobDetailPage() {
             {checklist.length === 0 ? (
               <p className="text-sm text-muted-foreground py-2" data-testid="empty-checklist">No checklist items yet.</p>
             ) : (
+              <div className="space-y-3">
+                {groupByRoom(checklist).map((g) => (
+                <div key={g.section || "_none"} data-testid={`job-checklist-room-${g.section || "none"}`}>
+                {g.section && <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.section} <span className="font-normal tabular-nums">· {g.items.filter((i) => i.isCompleted).length}/{g.items.length}</span></p>}
               <ul className="space-y-1.5">
-                {checklist.map((item) => (
+                {g.items.map((item) => (
                   <li key={item.id} className="flex items-center gap-2 group" data-testid={`checklist-item-${item.id}`}>
                     <Checkbox
                       checked={item.isCompleted}
@@ -412,10 +417,22 @@ export default function JobDetailPage() {
                   </li>
                 ))}
               </ul>
+                </div>
+                ))}
+              </div>
             )}
             <div className="flex gap-2 pt-1">
+              {groupByRoom(checklist).some((g) => g.section) && (
+                <Select value={newChecklistRoom || "_none"} onValueChange={(v) => setNewChecklistRoom(v === "_none" ? "" : v)}>
+                  <SelectTrigger className="h-9 w-36 shrink-0" aria-label="Room for the new item" data-testid="select-new-checklist-room"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">No room</SelectItem>
+                    {groupByRoom(checklist).filter((g) => g.section).map((g) => <SelectItem key={g.section} value={g.section}>{g.section}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
               <Input
-                placeholder="Add checklist item..."
+                placeholder={newChecklistRoom ? `Add to ${newChecklistRoom}...` : "Add checklist item..."}
                 value={newChecklistLabel}
                 onChange={(e) => setNewChecklistLabel(e.target.value)}
                 onKeyDown={(e) => {

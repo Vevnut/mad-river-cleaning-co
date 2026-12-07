@@ -28,19 +28,24 @@ export function JobSubcontractor({ jobId, jobPrice, jobDate }: { jobId: number; 
   const off = (id: number) => !!jobDate && !!isOff(timeOff, jobDate, { subcontractorId: id });
   const options = [{ value: "none", label: "Not hired out" }, ...subs.filter(s => s.active || String(s.id) === subId).map(s => ({ value: String(s.id), label: s.name + (off(s.id) ? " (off this day)" : "") }))];
   const dirty = subId !== (current ? String(current.subcontractorId) : "none") || (subId !== "none" && Number(pay) !== current?.pay);
+  // Picking someone saves right away (with their usual pay); a pay change needs Save.
   function choose(v: string) {
     setSubId(v);
     const s = subs.find(x => String(x.id) === v);
-    if (s && (!current || String(current.subcontractorId) !== v)) setPay(s.defaultPay != null && s.payType === "per_job" ? String(s.defaultPay) : "");
+    let nextPay = pay;
+    if (s && (!current || String(current.subcontractorId) !== v)) setPay(nextPay = s.defaultPay != null && s.payType === "per_job" ? String(s.defaultPay) : "");
+    if (v !== (current ? String(current.subcontractorId) : "none")) void save(v, nextPay);
   }
-  async function save() {
+  async function save(id = subId, amount = pay) {
     setBusy(true);
     try {
-      await apiRequest("PUT", `/api/jobs/${jobId}/subcontractor`, subId === "none" ? { subcontractorId: null } : { subcontractorId: Number(subId), pay: Number(pay) || 0 });
+      await apiRequest("PUT", `/api/jobs/${jobId}/subcontractor`, id === "none" ? { subcontractorId: null } : { subcontractorId: Number(id), pay: Number(amount) || 0 });
       queryClient.invalidateQueries({ queryKey: key });
       queryClient.invalidateQueries({ queryKey: ["/api/job-subcontractors"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stay-jobs"] });
+      queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).includes("cleaner-activity") });
       refreshSubcontractors();
-      toast({ title: subId === "none" ? "Subcontractor removed from job" : "Subcontractor saved" });
+      toast({ title: id === "none" ? "Subcontractor removed from job" : "Subcontractor saved" });
     } catch (e) { toast({ title: "Couldn't save", description: (e as Error).message, variant: "destructive" }); }
     finally { setBusy(false); }
   }
@@ -66,7 +71,7 @@ export function JobSubcontractor({ jobId, jobPrice, jobDate }: { jobId: number; 
             </div>
             {margin !== null && <p className="text-xs text-muted-foreground tabular-nums" data-testid="text-job-sub-margin">Job price {formatMoney(jobPrice)} · you keep {formatMoney(margin)}</p>}
             <div className="flex flex-wrap items-center gap-3">
-              <Button size="sm" onClick={save} disabled={busy || !dirty} data-testid="button-save-job-sub">{busy ? "Saving…" : "Save"}</Button>
+              <Button size="sm" onClick={() => save()} disabled={busy || !dirty} data-testid="button-save-job-sub">{busy ? "Saving…" : "Save"}</Button>
               {current && <Link href={`/subcontractors/${current.subcontractorId}`} className="text-xs text-muted-foreground underline">View {current.subcontractorName}</Link>}
             </div>
             <p className="text-xs text-muted-foreground">Their pay counts as owed once the job is marked complete.</p>

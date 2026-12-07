@@ -205,6 +205,7 @@ export function JobFormDialog({
     onSuccess: (job: Job) => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/schedules"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stay-jobs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/job-subcontractors"] });
       queryClient.invalidateQueries({ queryKey: ["/api/subcontractors"] });
       toast({ title: "Job scheduled" });

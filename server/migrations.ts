@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 20;
+export const LATEST_MIGRATION = 21;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -150,6 +150,11 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
       CHECK ((staff_id IS NULL) <> (subcontractor_id IS NULL)), CHECK (end_date >= start_date)
     );
     CREATE INDEX time_off_end ON time_off (end_date);
+  ` },
+  // Checklists grouped by room: each item can belong to a section ("Kitchen"); '' means no room.
+  { version: 21, sql: `
+    ALTER TABLE property_checklist_items ADD COLUMN section text NOT NULL DEFAULT '';
+    ALTER TABLE service_checklists ADD COLUMN section text NOT NULL DEFAULT '';
   ` },
 ];
 

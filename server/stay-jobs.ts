@@ -28,15 +28,15 @@ export async function applyChecklist(jobId: number, opts: { replace?: boolean } 
   if (!job) return 0;
   const existing = await db.get("SELECT count(*) n, count(*) FILTER (WHERE is_completed=1) done FROM service_checklists WHERE job_id=?", jobId);
   if (Number(existing!.n) > 0 && (!opts.replace || Number(existing!.done) > 0)) return 0;
-  let items: { label: string; required: boolean }[] = (await db.all("SELECT label, required FROM property_checklist_items WHERE property_id=? ORDER BY sort_order, id", job.property_id))
-    .map(r => ({ label: r.label, required: !!Number(r.required) }));
+  let items: { label: string; required: boolean; section: string }[] = (await db.all("SELECT label, required, section FROM property_checklist_items WHERE property_id=? ORDER BY sort_order, id", job.property_id))
+    .map(r => ({ label: r.label, required: !!Number(r.required), section: r.section ?? "" }));
   if (!items.length) {
     const t = job.job_template_id ? await db.get("SELECT * FROM job_templates WHERE id=?", job.job_template_id) : await turnoverTemplate();
-    items = templateItems(t).map(label => ({ label, required: false }));
+    items = templateItems(t).map(label => ({ label, required: false, section: "" }));
   }
   if (opts.replace) await db.run("DELETE FROM service_checklists WHERE job_id=?", jobId);
   for (let i = 0; i < items.length; i++) { const it = items[i];
-    await db.run("INSERT INTO service_checklists (job_id,label,is_completed,sort_order,required) VALUES (?,?,0,?,?)", jobId, it.label, i, it.required ? 1 : 0); }
+    await db.run("INSERT INTO service_checklists (job_id,label,is_completed,sort_order,required,section) VALUES (?,?,0,?,?,?)", jobId, it.label, i, it.required ? 1 : 0, it.section); }
   return items.length;
 }
 
@@ -98,10 +98,11 @@ export async function backfillStayJobs() {
 
 // ---------------- the office's per-property checklist editor ----------------
 const listSchema = z.object({
-  items: z.array(z.object({ label: z.string().trim().min(1, "Every item needs some words.").max(300), required: z.boolean().default(false) })).max(100, "Keep a checklist to 100 items or fewer."),
+  items: z.array(z.object({ label: z.string().trim().min(1, "Every item needs some words.").max(300), required: z.boolean().default(false),
+    section: z.string().trim().max(80, "Keep room names under 80 characters.").default("") })).max(200, "Keep a checklist to 200 items or fewer."),
 });
-const listOf = async (propertyId: number) => (await db.all("SELECT id, label, required, sort_order FROM property_checklist_items WHERE property_id=? ORDER BY sort_order, id", propertyId))
-  .map(r => ({ id: Number(r.id), label: r.label, required: !!Number(r.required) }));
+const listOf = async (propertyId: number) => (await db.all("SELECT id, label, required, section, sort_order FROM property_checklist_items WHERE property_id=? ORDER BY sort_order, id", propertyId))
+  .map(r => ({ id: Number(r.id), label: r.label, required: !!Number(r.required), section: r.section ?? "" }));
 async function property(id: number) {
   const p = Number.isSafeInteger(id) ? await db.get("SELECT id FROM properties WHERE id=?", id) : undefined;
   if (!p) fail(404, "Property not found");
@@ -121,7 +122,7 @@ export function registerChecklists(app: Express) {
     await db.tx(async () => {
       await db.run("DELETE FROM property_checklist_items WHERE property_id=?", id);
       for (let i = 0; i < parsed.data.items.length; i++) { const it = parsed.data.items[i];
-        await db.run("INSERT INTO property_checklist_items (property_id,label,required,sort_order) VALUES (?,?,?,?)", id, it.label, it.required ? 1 : 0, i); }
+        await db.run("INSERT INTO property_checklist_items (property_id,label,required,section,sort_order) VALUES (?,?,?,?,?)", id, it.label, it.required ? 1 : 0, it.section, i); }
     });
     res.json(await listOf(id));
   });

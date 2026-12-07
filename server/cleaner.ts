@@ -97,8 +97,8 @@ async function detail(r: any, m: Me) {
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
       wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
     },
-    checklistItems: (await db.all("SELECT id, label, is_completed, required FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
-      .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required) })),
+    checklistItems: (await db.all("SELECT id, label, is_completed, required, section FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
+      .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required), section: k.section ?? "" })),
     stays: { lastCheckOut: stay(lastOut), nextCheckIn: stay(nextIn) },
     startedAt: r.started_at ?? null,
     // At least one is needed before the cleaner can finish.

@@ -17,6 +17,7 @@ import { JobPhotos, type Photo } from "@/components/jobs/job-photos";
 import { businessDate, formatMoney } from "@/lib/format";
 import { type CleanerJob, type CleanerMe, LIVE, addressLine, bathsLine, bedsLine, clockTime, dial, elapsed, formatDay, formatTime, jobTypeLabel, mapsUrl } from "@/lib/cleaner";
 import { DeepCleanSection, HouseSuppliesSection, IssuesSection } from "@/components/cleaner/job-extras";
+import { groupByRoom } from "@shared/checklist";
 
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
@@ -219,7 +220,10 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
           {!total && <p className="text-muted-foreground">No checklist for this job.</p>}
-          {job.checklistItems.map(item => (
+          {groupByRoom(job.checklistItems).map(g => <div key={g.section || "_none"} className="space-y-1" data-testid={`cleaner-checklist-room-${g.section || "none"}`}>
+            {g.section && <p className={`flex items-center justify-between gap-2 border-b px-2 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide ${g.items.every(i => i.isCompleted) ? "text-status-completed" : "text-muted-foreground"}`}>
+              <span>{g.section}</span><span className="tabular-nums">{g.items.filter(i => i.isCompleted).length}/{g.items.length}</span></p>}
+          {g.items.map(item => (
             <label key={item.id} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2 py-1 transition-colors ${item.isCompleted ? "bg-muted/40" : "hover:bg-accent"}`} data-testid={`checklist-item-${item.id}`}>
               <Checkbox className="h-6 w-6" checked={item.isCompleted} disabled={!job.canEdit || tick.isPending}
                 onCheckedChange={v => tick.mutate({ itemId: item.id, isCompleted: v === true })} />
@@ -227,6 +231,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
               {item.required && !item.isCompleted && <span className="rounded bg-status-overdue-bg px-1.5 py-0.5 text-xs font-medium text-status-overdue">Required</span>}
             </label>
           ))}
+          </div>)}
         </CardContent>
       </Card>
 

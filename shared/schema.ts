@@ -174,6 +174,8 @@ export const serviceChecklists = pgTable("service_checklists", {
   sortOrder: integer("sort_order").notNull().default(0),
   // Must be ticked before a cleaner can mark the job complete.
   required: flag("required").notNull().default(false),
+  // The room it's in ("Kitchen"), for grouping. Empty = no room.
+  section: text("section").notNull().default(""),
 });
 
 export const insertServiceChecklistSchema = createInsertSchema(serviceChecklists).omit({ id: true });
