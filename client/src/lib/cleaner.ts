@@ -39,7 +39,7 @@ export type CleanerTimeOff = { id: number; startDate: string; endDate: string; n
 export type CleanerHistory = { jobs: CleanerJobSummary[]; payments: { paidDate: string; amount: number; method: string | null }[] };
 
 /** "2:05 PM" from an ISO timestamp, in the business's time zone. */
-export const clockTime = (iso: string) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(new Date(iso));
+export const clockTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(d); };
 /** "1 hr 25 min" between two ISO timestamps. */
 export function elapsed(from: string, to: string) {
   return duration(Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60000)));
@@ -70,7 +70,9 @@ export function formatTime(value: string | null | undefined): string {
 
 /** "Mon, Oct 21" for a YYYY-MM-DD business date. */
 export function formatDay(day: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${day}T12:00:00`));
+  const d = new Date(`${day}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return "No date";
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(d);
 }
 
 export const addressLine = (p: CleanerAddress) => [p.addressLine1, p.addressLine2, `${p.city}, ${p.state} ${p.zip}`].filter(Boolean).join(", ");

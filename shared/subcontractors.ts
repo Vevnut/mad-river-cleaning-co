@@ -26,6 +26,8 @@ export type Subcontractor = {
   id: number; name: string; businessName: string | null; email: string | null; phone: string | null; services: string | null;
   payType: "per_job" | "hourly"; defaultPay: number | null; w9OnFile: boolean; insuranceExpires: string | null; notes: string | null;
   active: boolean; createdAt: string; updatedAt: string;
+  /** "#rrggbb", or null when none was picked. */
+  colorTag: string | null;
   // Totals (from the list endpoint)
   earned: number; paid: number; owed: number; paidThisYear: number; completedJobs: number; upcomingJobs: number;
 };

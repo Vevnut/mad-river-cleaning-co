@@ -421,16 +421,17 @@ function MonthView({
   const month = monthStart.getMonth();
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-7 gap-2 text-center">
-        {MONTH_DAY_LABELS.map((label) => (
-          <p key={label} className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {label}
-          </p>
-        ))}
-      </div>
-      <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <div className="grid grid-cols-7 gap-1.5 min-w-[900px] md:min-w-0">
+    // Labels and days share one scroll box, column widths and gap, so they stay lined up when the grid scrolls sideways.
+    <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
+      <div className="min-w-[900px] space-y-2 md:min-w-0">
+        <div className="grid grid-cols-7 gap-1.5 text-center">
+          {MONTH_DAY_LABELS.map((label) => (
+            <p key={label} className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {label}
+            </p>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-1.5">
           {weeks.flat().map((day) => {
             const iso = isoDate(day);
             const isToday = iso === todayISO;

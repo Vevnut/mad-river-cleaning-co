@@ -101,6 +101,33 @@ try {
   await call(owner, "PUT", `/api/jobs/${stayJob}/subcontractor`, { subcontractorId: ben, pay: 80 });
   check("adding a subcontractor shows too", (await call(owner, "GET", "/api/stay-jobs")).body.find((j: any) => j.jobId === stayJob).cleaner === "Ann Cleaner + Ben Sub (sub)");
 
+  // ---- A job always keeps a real date; canceled jobs can be deleted ----
+  check("a job can't be saved with a blank date", (await call(owner, "PATCH", `/api/jobs/${stayJob}`, { scheduledDate: "" })).status === 400);
+  check("or a made-up date", (await call(owner, "PATCH", `/api/jobs/${stayJob}`, { scheduledDate: "2026-02-30" })).status === 400);
+  check("or a blank time", (await call(owner, "PATCH", `/api/jobs/${stayJob}`, { scheduledTime: "" })).status === 400);
+  check("a real date still saves", (await call(owner, "PATCH", `/api/jobs/${stayJob}`, { scheduledDate: day(10), scheduledTime: "10:30" })).status === 200);
+  check("a new job needs a date too", (await call(owner, "POST", "/api/jobs", { propertyId: p.id, customerId: p.customer_id, jobType: "turnover", scheduledDate: "", scheduledTime: "10:00", durationMinutes: 60, status: "scheduled", price: 100, rateType: "custom" })).status === 400);
+  const doomed = await job(ann, day(12), "canceled");
+  await db.run("UPDATE jobs SET scheduled_date='' WHERE id=?", doomed);
+  check("the office job list still loads with an old blank-date job", (await call(owner, "GET", "/api/jobs")).status === 200);
+  check("a canceled job can be deleted", (await call(owner, "DELETE", `/api/jobs/${doomed}`)).status === 204 && !(await db.get("SELECT 1 FROM jobs WHERE id=?", doomed)));
+
+  // ---- Cleaner colors on the Stays tag ----
+  const tagOf = async () => (await call(owner, "GET", "/api/stay-jobs")).body.find((j: any) => j.jobId === stayJob);
+  check("the tag uses the staff member's color", (await tagOf()).color === "#123456");
+  await call(owner, "PUT", `/api/jobs/${stayJob}/subcontractor`, { subcontractorId: null });
+  await call(owner, "PATCH", `/api/jobs/${stayJob}`, { assignedStaffId: null });
+  await call(owner, "PUT", `/api/jobs/${stayJob}/subcontractor`, { subcontractorId: ben, pay: 80 });
+  check("a subcontractor with no color gives no color", (await tagOf()).color === null);
+  const benRow = (await call(owner, "GET", "/api/subcontractors")).body.find((x: any) => x.id === ben);
+  check("subcontractors start with no color", benRow.colorTag === null);
+  const benBody = { name: "Ben Sub", payType: "per_job" };
+  check("a bad color is refused", (await call(owner, "PATCH", `/api/subcontractors/${ben}`, { ...benBody, colorTag: "red; x" })).status === 400);
+  check("a subcontractor can get a color", (await call(owner, "PATCH", `/api/subcontractors/${ben}`, { ...benBody, colorTag: "#c026d3" })).body.colorTag === "#c026d3");
+  check("the tag uses the subcontractor's color", (await tagOf()).color === "#c026d3");
+  check("saving without a color keeps it", (await call(owner, "PATCH", `/api/subcontractors/${ben}`, benBody)).body.colorTag === "#c026d3");
+  check("the color can be cleared", (await call(owner, "PATCH", `/api/subcontractors/${ben}`, { ...benBody, colorTag: null })).body.colorTag === null);
+
   // ---- Time on site ----
   await call(annT, "POST", `/api/cleaner/jobs/${annJob}/start`);
   const sumJob = (await call(annT, "GET", "/api/cleaner/jobs")).body.jobs.find((j: any) => j.id === annJob);

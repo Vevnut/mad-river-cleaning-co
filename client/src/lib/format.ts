@@ -16,6 +16,7 @@ export function businessDate(daysAhead = 0): string {
 
 export function formatDate(value: string | Date): string {
   const d = typeof value === "string" ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + "T12:00:00" : value) : value;
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return "No date";
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(d);
 }
 

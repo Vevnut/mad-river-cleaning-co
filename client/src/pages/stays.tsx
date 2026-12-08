@@ -10,6 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isHexColor, textOn } from "@/lib/colors";
 import { StayFormDialog, PLATFORMS, PLATFORM_LABELS } from "@/components/stays/stay-form-dialog";
 
 type ViewMode = "week" | "month";
@@ -83,7 +84,7 @@ const ROW_PAD = 10;
 const TAG_PX = 26;
 const BAR_GAP = 3; // px between back-to-back bars
 
-type StayJob = { jobId: number; stayId: number; status: string; scheduledDate: string; scheduledTime: string; cleaner: string | null };
+type StayJob = { jobId: number; stayId: number; status: string; scheduledDate: string; scheduledTime: string; cleaner: string | null; color?: string | null };
 /** "Ellen Marsh + Ben Sub (sub)" -> "EM+". First person's initials; "+" when there's more than one. */
 function cleanerInitials(cleaner: string) {
   const people = cleaner.split(" + ").map(p => p.replace(/ \(sub\)$/, "").trim()).filter(Boolean);
@@ -445,6 +446,7 @@ export default function StaysPage() {
                         const tagCenter = (rawEnd + 0.5) * colPx;
                         const showTag = !!job && job.status !== "canceled" && rawEnd >= 0 && rawEnd < daysISO.length;
                         const done = job?.status === "completed" || job?.status === "invoiced";
+                        const tint = job?.cleaner && !done && isHexColor(job.color) ? job.color : null;
                         const tagDay = job ? new Date(`${job.scheduledDate}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
                         return (
                           <Fragment key={stay.id}>
@@ -480,14 +482,14 @@ export default function StaysPage() {
                           </PopoverContent>
                           </Popover>
                           {showTag && job && (
-                            <div aria-hidden className={`absolute inset-y-0 z-0 ${job.cleaner ? (done ? "bg-status-completed/10" : "bg-primary/10") : "bg-status-partial/15"}`}
-                              style={{ left: rawEnd * colPx, width: colPx }} />
+                            <div aria-hidden className={`absolute inset-y-0 z-0 ${tint ? "" : job.cleaner ? (done ? "bg-status-completed/10" : "bg-primary/10") : "bg-status-partial/15"}`}
+                              style={{ left: rawEnd * colPx, width: colPx, ...(tint && { backgroundColor: `${tint}1f` }) }} />
                           )}
                           {showTag && job && (
                             <Link
                               href={`/jobs/${job.jobId}`}
-                              className={`absolute z-40 flex items-center justify-center rounded-full text-[11px] font-bold leading-none shadow-md ring-[3px] ring-background hover:scale-110 transition-transform ${job.cleaner ? (done ? "bg-status-completed text-white" : "bg-primary text-primary-foreground") : "bg-status-partial text-white"}`}
-                              style={{ left: tagCenter - TAG_PX / 2, top: barTop + (BAR_PX - TAG_PX) / 2, width: TAG_PX, height: TAG_PX }}
+                              className={`absolute z-40 flex items-center justify-center rounded-full text-[11px] font-bold leading-none shadow-md ring-[3px] ring-background hover:scale-110 transition-transform ${tint ? "" : job.cleaner ? (done ? "bg-status-completed text-white" : "bg-primary text-primary-foreground") : "bg-status-partial text-white"}`}
+                              style={{ left: tagCenter - TAG_PX / 2, top: barTop + (BAR_PX - TAG_PX) / 2, width: TAG_PX, height: TAG_PX, ...(tint && { backgroundColor: tint, color: textOn(tint) }) }}
                               title={job.cleaner ? `Cleaning ${tagDay} at ${job.scheduledTime}: ${job.cleaner}${done ? " (done)" : ""}` : `Cleaning ${tagDay}: no cleaner assigned. Click to assign one.`}
                               aria-label={job.cleaner ? `Cleaning job, ${job.cleaner}` : "Cleaning job, no cleaner assigned"}
                               data-testid={`tag-stay-cleaner-${stay.id}`}

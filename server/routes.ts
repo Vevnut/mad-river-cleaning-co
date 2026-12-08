@@ -49,6 +49,16 @@ import { registerCleaner } from "./cleaner";
 // fully correct; these `as InsertX` casts only bridge the zod-inferred type
 // to the clean Drizzle-native `InsertX` type used by the storage layer.
 
+/** A job's date must be a real YYYY-MM-DD day and its time HH:MM; a blank date once blanked the Jobs screen. */
+function badJobWhen(d: { scheduledDate?: unknown; scheduledTime?: unknown }): string | null {
+  if (d.scheduledDate !== undefined) {
+    const v = String(d.scheduledDate);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T12:00:00Z`)) || new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) !== v) return "Pick a date for the job.";
+  }
+  if (d.scheduledTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(String(d.scheduledTime))) return "Pick a time for the job.";
+  return null;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -406,6 +416,8 @@ export async function registerRoutes(
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid job data", errors: parsed.error.issues });
     }
+    const bad = badJobWhen(parsed.data);
+    if (bad) return res.status(400).json({ message: bad });
     const job = await storage.createJob(parsed.data as InsertJob);
     // The property's checklist (or the template's) comes with every new job.
     await applyChecklist(job.id);
@@ -417,6 +429,8 @@ export async function registerRoutes(
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid job data", errors: parsed.error.issues });
     }
+    const bad = badJobWhen(parsed.data);
+    if (bad) return res.status(400).json({ message: bad });
     const job = await storage.updateJob(Number(req.params.id), parsed.data as Partial<InsertJob>);
     if (!job) return res.status(404).json({ message: "Job not found" });
     res.json(job);

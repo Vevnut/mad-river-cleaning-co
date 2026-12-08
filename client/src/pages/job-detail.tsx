@@ -26,6 +26,7 @@ import { JobPhotos } from "@/components/jobs/job-photos";
 import { JobSubcontractor } from "@/components/jobs/job-subcontractor";
 import { CleanerActivity, isOff, useTimeOff } from "@/components/jobs/cleaner-activity";
 import { groupByRoom } from "@shared/checklist";
+import { DeleteJobButton } from "@/components/jobs/delete-job-button";
 
 const STATUS_ORDER: Job["status"][] = ["scheduled", "in_progress", "completed", "invoiced"];
 const STATUS_LABELS: Record<Job["status"], string> = {
@@ -237,9 +238,12 @@ export default function JobDetailPage() {
       <Card>
         <CardContent className="p-4">
           {isCanceled ? (
-            <p className="text-sm text-status-canceled font-medium" data-testid="text-canceled-banner">
-              This job was canceled.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-status-canceled font-medium" data-testid="text-canceled-banner">
+                This job was canceled.
+              </p>
+              <DeleteJobButton jobId={job.id} onDeleted={() => navigate("/jobs")} />
+            </div>
           ) : (
             <div className="flex items-center" data-testid="status-stepper">
               {STATUS_ORDER.map((status, i) => (

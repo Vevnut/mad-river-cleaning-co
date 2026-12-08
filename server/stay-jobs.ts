@@ -139,10 +139,11 @@ export function registerChecklists(app: Express) {
 
   // Which stays have jobs, for the Stays page.
   app.get("/api/stay-jobs", async (_req, res) => {
-    const rows = await db.all(`SELECT j.id, j.stay_id, j.status, j.scheduled_date, j.scheduled_time, s.name staff_name, b.name sub_name
+    const rows = await db.all(`SELECT j.id, j.stay_id, j.status, j.scheduled_date, j.scheduled_time, s.name staff_name, b.name sub_name, s.color_tag staff_color, b.color_tag sub_color
       FROM jobs j LEFT JOIN staff s ON s.id=j.assigned_staff_id LEFT JOIN job_subcontractors a ON a.job_id=j.id LEFT JOIN subcontractors b ON b.id=a.subcontractor_id
       WHERE j.stay_id IS NOT NULL`);
     res.json(rows.map(r => ({ jobId: Number(r.id), stayId: Number(r.stay_id), status: r.status, scheduledDate: r.scheduled_date, scheduledTime: r.scheduled_time,
-      cleaner: [r.staff_name, r.sub_name && `${r.sub_name} (sub)`].filter(Boolean).join(" + ") || null })));
+      cleaner: [r.staff_name, r.sub_name && `${r.sub_name} (sub)`].filter(Boolean).join(" + ") || null,
+      color: [r.staff_name && r.staff_color, r.sub_name && r.sub_color].find(c => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c)) ?? null })));
   });
 }

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
 import type { Job, Property, Staff } from "@shared/schema";
 import { formatMoney, formatDate } from "@/lib/format";
+import { DeleteJobButton } from "@/components/jobs/delete-job-button";
 
 export function JobDetailPopover({
   jobId,
@@ -132,6 +133,7 @@ export function JobDetailPopover({
                 <Ban className="h-3.5 w-3.5" /> Cancel
               </Button>
             )}
+            {job.status === "canceled" && <DeleteJobButton jobId={job.id} onDeleted={() => onOpenChange(false)} />}
           </div>
           <Link href={`/jobs/${job.id}`}>
             <Button size="sm" className="gap-1.5" data-testid="link-open-job-detail">

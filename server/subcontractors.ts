@@ -26,6 +26,7 @@ const subSchema = z.object({
   w9OnFile: z.boolean().default(false),
   insuranceExpires: date.nullable().optional().or(z.literal("")).transform(v => v || null),
   active: z.boolean().default(true),
+  colorTag: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a color").nullable().optional(),
 });
 const paymentSchema = z.object({
   subcontractorId: z.number().int().positive(),
@@ -48,7 +49,7 @@ const parse = <T>(schema: z.ZodType<T>, body: unknown): T => {
 const sub = (r: any) => r && ({
   id: r.id, name: r.name, businessName: r.business_name, email: r.email, phone: r.phone, services: r.services,
   payType: r.pay_type, defaultPay: r.default_pay, w9OnFile: !!r.w9_on_file, insuranceExpires: r.insurance_expires,
-  notes: r.notes, active: !!r.active, createdAt: r.created_at, updatedAt: r.updated_at,
+  notes: r.notes, active: !!r.active, colorTag: r.color_tag ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const payment = (r: any) => r && ({
   id: r.id, subcontractorId: r.subcontractor_id, paidDate: r.paid_date, amount: r.amount, method: r.method,
@@ -72,6 +73,7 @@ export async function subcontractorPay(id: number) {
 const columns = (d: z.infer<typeof subSchema>) => ({
   name: d.name, business_name: d.businessName, email: d.email, phone: d.phone, services: d.services, pay_type: d.payType,
   default_pay: d.defaultPay, w9_on_file: d.w9OnFile ? 1 : 0, insurance_expires: d.insuranceExpires, notes: d.notes, active: d.active ? 1 : 0,
+  ...(d.colorTag !== undefined && { color_tag: d.colorTag }),
 });
 
 export function registerSubcontractors(app: Express) {

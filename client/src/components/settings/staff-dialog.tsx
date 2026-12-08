@@ -13,7 +13,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 
-const COLOR_OPTIONS = ["#0e7490", "#d97706", "#7c3aed", "#059669", "#db2777", "#2563eb"];
+import { ColorPicker } from "@/components/color-picker";
+import { CLEANER_COLORS } from "@/lib/colors";
 
 export function StaffDialog({
   open,
@@ -30,7 +31,7 @@ export function StaffDialog({
   const [role, setRole] = useState<"admin" | "office" | "cleaner">("cleaner");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [colorTag, setColorTag] = useState(COLOR_OPTIONS[0]);
+  const [colorTag, setColorTag] = useState(CLEANER_COLORS[0]);
   const [active, setActive] = useState(true);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export function StaffDialog({
       setRole(staffMember?.role ?? "cleaner");
       setEmail(staffMember?.email ?? "");
       setPhone(staffMember?.phone ?? "");
-      setColorTag(staffMember?.colorTag ?? COLOR_OPTIONS[0]);
+      setColorTag(staffMember?.colorTag || CLEANER_COLORS[0]);
       setActive(staffMember?.active ?? true);
     }
   }, [open, staffMember]);
@@ -71,33 +72,20 @@ export function StaffDialog({
             <Label className="text-xs font-medium text-muted-foreground block mb-1">Name</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} data-testid="input-staff-name" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="text-xs font-medium text-muted-foreground block mb-1">Role</Label>
-              <Select value={role} onValueChange={(v) => setRole(v as typeof role)}>
-                <SelectTrigger data-testid="select-staff-role"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="office">Office</SelectItem>
-                  <SelectItem value="cleaner">Cleaner</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="text-xs font-medium text-muted-foreground block mb-1">Calendar Color</Label>
-              <div className="flex gap-1.5 pt-1.5">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setColorTag(c)}
-                    className={`h-6 w-6 rounded-full border-2 ${colorTag === c ? "border-foreground" : "border-transparent"}`}
-                    style={{ backgroundColor: c }}
-                    data-testid={`button-color-${c}`}
-                    aria-label={`Choose color ${c}`}
-                  />
-                ))}
-              </div>
-            </div>
+          <div>
+            <Label className="text-xs font-medium text-muted-foreground block mb-1">Role</Label>
+            <Select value={role} onValueChange={(v) => setRole(v as typeof role)}>
+              <SelectTrigger data-testid="select-staff-role"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="office">Office</SelectItem>
+                <SelectItem value="cleaner">Cleaner</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs font-medium text-muted-foreground block mb-1">Color (schedule and Stays tag)</Label>
+            <ColorPicker value={colorTag} onChange={(c) => c && setColorTag(c)} testIdPrefix="button-color" />
           </div>
           <div>
             <Label className="text-xs font-medium text-muted-foreground block mb-1">Email</Label>

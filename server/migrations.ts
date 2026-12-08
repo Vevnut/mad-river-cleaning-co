@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 21;
+export const LATEST_MIGRATION = 22;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -155,6 +155,10 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
   { version: 21, sql: `
     ALTER TABLE property_checklist_items ADD COLUMN section text NOT NULL DEFAULT '';
     ALTER TABLE service_checklists ADD COLUMN section text NOT NULL DEFAULT '';
+  ` },
+  // Subcontractors get a color too (their tag on the Stays timeline). NULL = no color picked.
+  { version: 22, sql: `
+    ALTER TABLE subcontractors ADD COLUMN color_tag text;
   ` },
 ];
 

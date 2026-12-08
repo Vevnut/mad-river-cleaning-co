@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { ColorPicker } from "@/components/color-picker";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Field, Choice } from "@/components/billing-fields";
@@ -18,11 +19,11 @@ export function refreshSubcontractors() {
 }
 
 function blankSub() {
-  return { name: "", businessName: "", email: "", phone: "", services: "", payType: "per_job", defaultPay: "", w9OnFile: false, insuranceExpires: "", notes: "", active: true };
+  return { name: "", businessName: "", email: "", phone: "", services: "", payType: "per_job", defaultPay: "", w9OnFile: false, insuranceExpires: "", notes: "", active: true, colorTag: null as string | null };
 }
 function fromSub(s: Subcontractor) {
   return { name: s.name, businessName: s.businessName ?? "", email: s.email ?? "", phone: s.phone ?? "", services: s.services ?? "", payType: s.payType,
-    defaultPay: s.defaultPay?.toString() ?? "", w9OnFile: s.w9OnFile, insuranceExpires: s.insuranceExpires ?? "", notes: s.notes ?? "", active: s.active };
+    defaultPay: s.defaultPay?.toString() ?? "", w9OnFile: s.w9OnFile, insuranceExpires: s.insuranceExpires ?? "", notes: s.notes ?? "", active: s.active, colorTag: s.colorTag ?? null };
 }
 
 export function SubcontractorDialog({ open, onOpenChange, subcontractor, onSaved }: {
@@ -81,6 +82,7 @@ export function SubcontractorDialog({ open, onOpenChange, subcontractor, onSaved
             <Field label="Insurance expires"><Input type="date" value={f.insuranceExpires} onChange={e => set({ insuranceExpires: e.target.value })} data-testid="input-sub-insurance" /></Field>
           </div>
           <Field label="Notes"><Textarea value={f.notes} onChange={e => set({ notes: e.target.value })} rows={2} maxLength={2000} data-testid="input-sub-notes" /></Field>
+          <Field label="Color (Stays tag)"><ColorPicker value={f.colorTag} onChange={c => set({ colorTag: c })} allowNone testIdPrefix="sub-color" /></Field>
           {subcontractor && (
             <div className="flex items-center justify-between gap-3 rounded-md border p-3">
               <div><Label htmlFor="sub-active">Active</Label><p className="text-xs text-muted-foreground">Inactive subcontractors keep their history but drop out of job pickers.</p></div>
