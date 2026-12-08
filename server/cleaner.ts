@@ -50,7 +50,7 @@ const who = (m: Me) => ({ staff: m.staffId, sub: m.subcontractorId });
 
 function summary(r: any, m: Me) {
   return {
-    id: r.id, scheduledDate: r.scheduled_date, scheduledTime: r.scheduled_time, durationMinutes: r.duration_minutes,
+    id: r.id, scheduledDate: r.scheduled_date, scheduledTime: r.scheduled_time,
     jobType: r.job_type, status: r.status, startedAt: r.started_at ?? null, completedAt: r.completed_at,
     // Replies from the office the cleaner hasn't opened yet.
     unreadMessages: Number(r.unread_messages ?? 0),

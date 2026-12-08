@@ -105,6 +105,7 @@ try {
   await call(annT, "POST", `/api/cleaner/jobs/${annJob}/start`);
   const sumJob = (await call(annT, "GET", "/api/cleaner/jobs")).body.jobs.find((j: any) => j.id === annJob);
   check("the job list carries the start time", typeof sumJob.startedAt === "string" && sumJob.completedAt === null);
+  check("cleaners don't get the time estimate", !("durationMinutes" in sumJob) && !("durationMinutes" in (await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body));
 
   // ---- Time off ----
   check("time off needs dates", (await call(annT, "POST", "/api/cleaner/time-off", { startDate: "", endDate: "" })).status === 400);

@@ -137,7 +137,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
         <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">{p.name}</h1><StatusBadge status={job.status} /></div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span>{formatDay(job.scheduledDate)}</span>
-          <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatTime(job.scheduledTime)} · about {Math.round(job.durationMinutes / 6) / 10} hr</span>
+          <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatTime(job.scheduledTime)}</span>
           <span>{jobTypeLabel(job.jobType)}</span>
         </p>
         <p className="text-sm text-muted-foreground">For {job.customerName}{job.pay != null && <> · <span className="font-medium text-foreground">You earn {formatMoney(job.pay)}</span></>}</p>

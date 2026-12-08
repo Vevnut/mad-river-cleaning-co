@@ -13,7 +13,7 @@ export const dial = (phone: string) => phone.replace(/[^\d+]/g, "");
 
 export type CleanerAddress = { name: string; addressLine1: string; addressLine2: string | null; city: string; state: string; zip: string };
 export type CleanerJobSummary = {
-  id: number; scheduledDate: string; scheduledTime: string; durationMinutes: number; jobType: string;
+  id: number; scheduledDate: string; scheduledTime: string; jobType: string;
   status: "scheduled" | "in_progress" | "completed" | "invoiced"; startedAt: string | null; completedAt: string | null; unreadMessages: number;
   property: CleanerAddress; customerName: string; pay: number | null; checklist: { done: number; total: number };
 };
