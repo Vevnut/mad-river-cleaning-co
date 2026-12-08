@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, MessageSquare, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, MessageSquare, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
 import { daysBetween, upkeepState } from "@shared/upkeep";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +30,8 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
   const isDue = (key: string) => ["due", "never"].includes(upkeepState(u.lastDone[key], today, dueDays(key)));
   const tasks = deep.filter(t => showAll || isDue(t.key) || u.thisJob[t.key]);
   const ticked = deep.filter(t => u.thisJob[t.key]).length;
+  const due = deep.filter(t => isDue(t.key) && !u.thisJob[t.key]).length;
+  const [open, setOpen] = useState(job.jobType === "deep_clean" || ticked > 0);
   const row = (key: string, label: string) => {
     const on = !!u.thisJob[key], locked = on && !u.thisJob[key].mine;
     return <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1" data-testid={`cleaner-upkeep-${key}`}>
@@ -44,10 +46,21 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
       <p className="text-muted-foreground">Tick this only when you did a full drain & refill. Regular chemicals and filter don't count.</p>
       {row(drain.key, drain.label)}
     </Section>}
-    <Section icon={<Sparkles className="h-4 w-4 text-primary" />} title={`Deep cleaning${ticked ? ` · ${ticked} done` : ""}`} testId="cleaner-deep-clean">
-      {!tasks.length ? <p className="text-muted-foreground">Nothing is due at this house. Tap "Show all tasks" if you did any extra.</p> : tasks.map(t => row(t.key, t.label))}
-      <Button variant="ghost" size="sm" className="px-1" onClick={() => setShowAll(v => !v)}>{showAll ? "Show only what's due" : "Show all tasks"}</Button>
-    </Section>
+    {/* Folded to one line unless it's a deep-clean job or something's ticked, so photos and messages stay close. */}
+    <Card data-testid="cleaner-deep-clean">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 p-4 text-left" data-testid="button-toggle-deep-clean">
+        <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+        <span className="flex-1 text-base font-semibold">Deep cleaning</span>
+        <span className="text-xs text-muted-foreground">
+          {[due && `${due} due`, ticked && `${ticked} done`].filter(Boolean).join(" · ") || "Nothing due"}
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <CardContent className="space-y-2 pt-0 text-sm">
+        {!tasks.length ? <p className="text-muted-foreground">Nothing is due at this house. Tap "Show all tasks" if you did any extra.</p> : tasks.map(t => row(t.key, t.label))}
+        <Button variant="ghost" size="sm" className="px-1" onClick={() => setShowAll(v => !v)}>{showAll ? "Show only what's due" : "Show all tasks"}</Button>
+      </CardContent>}
+    </Card>
   </>;
 }
 
