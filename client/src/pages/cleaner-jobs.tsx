@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { CalendarOff, CheckCircle2, ChevronLeft, ChevronRight, Clock, History, ListChecks, MapPin, MessageSquare, Navigation, RefreshCw, Timer } from "lucide-react";
+import { CalendarDays, CalendarOff, CheckCircle2, ChevronLeft, ChevronRight, Clock, History, List, ListChecks, MapPin, MessageSquare, Navigation, RefreshCw, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/status-badge";
@@ -65,6 +66,9 @@ function DayCell({ d, jobs, selected, today, off, dim, onPick, tall }: {
  */
 function CalendarView({ jobs, today, offDays }: { jobs: CleanerJobSummary[]; today: string; offDays: Set<string> }) {
   const [mode, setMode] = useState<"week" | "month">(() => (localStorage.getItem("mrcc.crew.calendar") === "month" ? "month" : "week"));
+  // "dots": the day squares; "list": every day's jobs by property name. Remembered on this phone.
+  const [show, setShowState] = useState<"dots" | "list">(() => (localStorage.getItem("mrcc.crew.calendarShow") === "list" ? "list" : "dots"));
+  const setShow = (v: "dots" | "list") => { setShowState(v); localStorage.setItem("mrcc.crew.calendarShow", v); };
   const [selected, setSelected] = useState(today);
   const [monday, setMonday] = useState(() => mondayOf(today));
   const [month, setMonth] = useState(() => monthOf(today));
@@ -104,11 +108,23 @@ function CalendarView({ jobs, today, offDays }: { jobs: CleanerJobSummary[]; tod
 
   return (
     <section className="space-y-3" data-testid="cleaner-week">
-      <div className="mx-auto grid w-48 grid-cols-2 rounded-lg border bg-muted p-0.5 text-sm" role="radiogroup" aria-label="Calendar view">
-        {(["week", "month"] as const).map(m => (
-          <button key={m} role="radio" aria-checked={mode === m} onClick={() => switchMode(m)} data-testid={`button-cal-${m}`}
-            className={`rounded-md py-1.5 font-medium capitalize transition-colors ${mode === m ? "bg-background shadow-sm" : "text-muted-foreground"}`}>{m}</button>
-        ))}
+      <div className="flex items-center justify-center gap-2">
+        <div className="grid w-40 grid-cols-2 rounded-lg border bg-muted p-0.5 text-sm" role="radiogroup" aria-label="Calendar view">
+          {(["week", "month"] as const).map(m => (
+            <button key={m} role="radio" aria-checked={mode === m} onClick={() => switchMode(m)} data-testid={`button-cal-${m}`}
+              className={`rounded-md py-1.5 font-medium capitalize transition-colors ${mode === m ? "bg-background shadow-sm" : "text-muted-foreground"}`}>{m}</button>
+          ))}
+        </div>
+        <Select value={show} onValueChange={v => setShow(v as "dots" | "list")}>
+          <SelectTrigger className="h-9 w-[8.75rem] gap-1.5 text-sm" aria-label="Show as" data-testid="select-cal-show">
+            {show === "list" ? <List className="h-4 w-4 shrink-0" /> : <CalendarDays className="h-4 w-4 shrink-0" />}
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="dots">Calendar</SelectItem>
+            <SelectItem value="list">List</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" size="icon" className="h-9 w-9" disabled={!canBack} onClick={() => (mode === "week" ? goWeek(-1) : goMonth(-1))} aria-label={`Previous ${mode}`} data-testid="button-week-prev"><ChevronLeft className="h-4 w-4" /></Button>
@@ -119,6 +135,7 @@ function CalendarView({ jobs, today, offDays }: { jobs: CleanerJobSummary[]; tod
         <Button variant="ghost" size="icon" className="h-9 w-9" disabled={!canNext} onClick={() => (mode === "week" ? goWeek(1) : goMonth(1))} aria-label={`Next ${mode}`} data-testid="button-week-next"><ChevronRight className="h-4 w-4" /></Button>
       </div>
 
+      {show === "list" ? <DayList days={inView} byDay={byDay} today={today} offDays={offDays} period={mode} /> : <>
       {mode === "week" ? (
         <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Days this week">
           {weekDays.map(d => <DayCell key={d} d={d} tall jobs={byDay.get(d) ?? []} selected={d === selected} today={today} off={offDays.has(d)} onPick={() => setSelected(d)} />)}
@@ -143,7 +160,52 @@ function CalendarView({ jobs, today, offDays }: { jobs: CleanerJobSummary[]; tod
         {list.length ? list.map(j => <JobCard key={j.id} job={j} />)
           : <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">No jobs {selected === today ? "today" : "this day"}.</p>}
       </div>
+      </>}
     </section>
+  );
+}
+
+/** The week or month as a list: each day with jobs (or time off), its jobs by time and property. Tap one to open it. */
+function DayList({ days, byDay, today, offDays, period }: {
+  days: string[]; byDay: Map<string, CleanerJobSummary[]>; today: string; offDays: Set<string>; period: "week" | "month";
+}) {
+  const shown = days.filter(d => byDay.get(d)?.length || offDays.has(d));
+  if (!shown.length) return <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground" data-testid="cleaner-cal-list">No jobs this {period}.</p>;
+  return (
+    <div className="space-y-3" data-testid="cleaner-cal-list">
+      {shown.map(d => {
+        const dayJobs = [...(byDay.get(d) ?? [])].sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
+        return (
+          <div key={d} className={d < today ? "opacity-70" : undefined}>
+            <p className={`mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide ${d === today ? "text-primary" : "text-muted-foreground"}`}>
+              {d === today ? `Today · ${formatDay(d)}` : formatDay(d)}
+              {offDays.has(d) && <span className="rounded border border-dashed px-1 py-px text-[10px] text-muted-foreground">Off</span>}
+            </p>
+            {dayJobs.length ? (
+              <div className="divide-y overflow-hidden rounded-lg border bg-card">
+                {dayJobs.map(j => (
+                  <Link key={j.id} href={`/job/${j.id}`}>
+                    <div className="flex min-h-[3.25rem] cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent active:bg-accent" data-testid={`row-cal-list-${j.id}`}>
+                      <span className="w-16 shrink-0 text-sm tabular-nums text-muted-foreground">{formatTime(j.scheduledTime)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{j.property.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {j.property.city} · {jobTypeLabel(j.jobType)}
+                          {j.status === "in_progress" && <span className="font-semibold text-status-in-progress"> · In progress</span>}
+                        </span>
+                      </span>
+                      {finished(j) && <CheckCircle2 className="h-4 w-4 shrink-0 text-status-completed" aria-label="Done" />}
+                      <Unread n={j.unreadMessages} />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">Day off, no jobs.</p>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
