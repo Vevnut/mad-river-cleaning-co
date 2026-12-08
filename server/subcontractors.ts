@@ -125,8 +125,8 @@ export function registerSubcontractors(app: Express) {
   };
   // Every job's subcontractor at once, so lists and the schedule can show who's on each job.
   app.get("/api/job-subcontractors", async (_req, res) => {
-    res.json(((await db.all("SELECT a.job_id, a.subcontractor_id, a.pay, s.name FROM job_subcontractors a JOIN subcontractors s ON s.id=a.subcontractor_id ORDER BY a.job_id")) as any[])
-      .map(r => ({ jobId: r.job_id, subcontractorId: r.subcontractor_id, pay: r.pay, subcontractorName: r.name })));
+    res.json(((await db.all("SELECT a.job_id, a.subcontractor_id, a.pay, s.name, s.color_tag FROM job_subcontractors a JOIN subcontractors s ON s.id=a.subcontractor_id ORDER BY a.job_id")) as any[])
+      .map(r => ({ jobId: r.job_id, subcontractorId: r.subcontractor_id, pay: r.pay, subcontractorName: r.name, subcontractorColor: r.color_tag ?? null })));
   });
   app.get("/api/jobs/:id/subcontractor", async (req, res) => {
     const id = Number(req.params.id);

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useJobCrew } from "@/lib/job-crew";
+import { formatTime } from "@/lib/cleaner";
 import { useSubcontractors } from "@/components/subcontractors/sub-dialogs";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus, CalendarDays } from "lucide-react";
@@ -258,6 +259,7 @@ export default function SchedulingPage() {
           jobsByDate={jobsByDate}
           googleByDate={googleByDate}
           staffById={staffById}
+          propertyById={propertyById}
           onAddJob={openNewJob}
           onOpenJob={openDetail}
         />
@@ -286,7 +288,7 @@ function DayView({
   onAddJob: (date: string) => void;
   onOpenJob: (id: number) => void;
 }) {
-  const { crewName } = useJobCrew();
+  const { crewName, colorOf } = useJobCrew();
   const iso = isoDate(date);
   const jobs = jobsByDate.get(iso) ?? [];
   const google = googleByDate.get(iso) ?? [];
@@ -326,14 +328,16 @@ function DayView({
             tabIndex={0}
             onClick={() => onOpenJob(job.id)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onOpenJob(job.id); }}
-            className="flex w-full items-center gap-3 rounded-lg border p-3 text-left hover-elevate cursor-pointer"
+            className="flex w-full items-center gap-3 rounded-lg border border-l-4 p-3 text-left hover-elevate cursor-pointer"
+            style={{ borderLeftColor: crewName(job) === "Unassigned" ? "hsl(var(--status-partial))" : colorOf(job) ?? "hsl(var(--muted-foreground))" }}
             data-testid={`row-day-job-${job.id}`}
           >
-            <div className="w-16 shrink-0 text-sm font-medium tabular-nums">{job.scheduledTime}</div>
+            <div className="w-16 shrink-0 text-sm font-medium tabular-nums">{formatTime(job.scheduledTime)}</div>
             <div className="flex-1 min-w-0">
-              <p className="truncate font-medium text-sm">{property?.name ?? `Property #${job.propertyId}`}</p>
-              <p className="truncate text-xs text-muted-foreground capitalize">
-                {job.jobType.replace("_", " ")} &middot; {job.durationMinutes} min &middot; {crewName(job)}
+              <p className="truncate font-semibold">{property?.name ?? `Property #${job.propertyId}`}</p>
+              <p className="truncate text-sm">
+                <span className={crewName(job) === "Unassigned" ? "font-medium text-status-partial" : "font-medium"}>{crewName(job)}</span>
+                <span className="text-xs capitalize text-muted-foreground"> &middot; {job.jobType.replace("_", " ")} &middot; {job.durationMinutes} min</span>
               </p>
             </div>
             <StatusBadge status={job.status} />
@@ -381,7 +385,7 @@ function WeekView({
                 {(googleByDate.get(iso) ?? []).filter((e) => e.allDay).map((e) => <GoogleEventChip key={`g${e.id}`} event={e} day={iso} />)}
                 {mergeByTime(dayJobs, (googleByDate.get(iso) ?? []).filter((e) => !e.allDay)).map((item) =>
                   "jobType" in item
-                    ? <JobChip key={item.id} job={item} staff={staffById(item.assignedStaffId)} onClick={() => onOpenJob(item.id)} />
+                    ? <JobChip key={item.id} job={item} propertyName={propertyById(item.propertyId)?.name} onClick={() => onOpenJob(item.id)} />
                     : <GoogleEventChip key={`g${item.id}`} event={item} day={iso} />,
                 )}
                 <button
@@ -402,13 +406,14 @@ function WeekView({
 
 // ─── Month view ──────────────────────────────────────────────────────────────
 function MonthView({
-  monthStart, todayISO, jobsByDate, googleByDate, staffById, onAddJob, onOpenJob,
+  monthStart, todayISO, jobsByDate, googleByDate, staffById, propertyById, onAddJob, onOpenJob,
 }: {
   monthStart: Date;
   todayISO: string;
   jobsByDate: Map<string, Job[]>;
   googleByDate: Map<string, GoogleEvent[]>;
   staffById: (id: number | null) => Staff | undefined;
+  propertyById: (id: number) => Property | undefined;
   onAddJob: (date: string) => void;
   onOpenJob: (id: number) => void;
 }) {
@@ -459,7 +464,7 @@ function MonthView({
                 </div>
                 <div className="mt-1 space-y-0.5">
                   {dayJobs.slice(0, 3).map((job) => (
-                    <JobChip key={job.id} job={job} staff={staffById(job.assignedStaffId)} onClick={() => onOpenJob(job.id)} compact />
+                    <JobChip key={job.id} job={job} propertyName={propertyById(job.propertyId)?.name} onClick={() => onOpenJob(job.id)} compact />
                   ))}
                   {(googleByDate.get(iso) ?? []).slice(0, Math.max(0, 3 - dayJobs.length) || 1).map((e) => (
                     <GoogleEventChip key={`g${e.id}`} event={e} day={iso} compact />
