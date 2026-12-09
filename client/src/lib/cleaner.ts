@@ -15,7 +15,7 @@ export type CleanerAddress = { name: string; addressLine1: string; addressLine2:
 export type CleanerJobSummary = {
   id: number; scheduledDate: string; scheduledTime: string; jobType: string;
   status: "scheduled" | "in_progress" | "completed" | "invoiced"; startedAt: string | null; completedAt: string | null; unreadMessages: number;
-  property: CleanerAddress; customerName: string; pay: number | null; checklist: { done: number; total: number };
+  property: CleanerAddress; pay: number | null; checklist: { done: number; total: number };
 };
 export type CleanerStay = { checkInDate: string; checkOutDate: string; guestCount: number | null } | null;
 export type CleanerJob = CleanerJobSummary & {

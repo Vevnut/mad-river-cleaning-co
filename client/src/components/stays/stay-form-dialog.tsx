@@ -169,7 +169,7 @@ export function StayFormDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="dialog-stay-form">
+        <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto" data-testid="dialog-stay-form">
           <DialogHeader>
             <DialogTitle>{isEdit ? "Edit Stay" : "New Stay"}</DialogTitle>
             <DialogDescription>

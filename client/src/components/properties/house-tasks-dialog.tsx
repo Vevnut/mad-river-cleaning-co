@@ -39,7 +39,7 @@ export function HouseTasksDialog({ propertyId, onClose }: { propertyId: number; 
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" data-testid="dialog-house-tasks">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto" data-testid="dialog-house-tasks">
         <DialogHeader>
           <DialogTitle>Deep-cleaning tasks for this house</DialogTitle>
           <DialogDescription>

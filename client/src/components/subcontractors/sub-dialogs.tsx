@@ -53,7 +53,7 @@ export function SubcontractorDialog({ open, onOpenChange, subcontractor, onSaved
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{subcontractor ? "Edit subcontractor" : "Add subcontractor"}</DialogTitle>
           <DialogDescription>Contact details, pay and paperwork for someone you hire out work to.</DialogDescription>
@@ -133,7 +133,7 @@ export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], su
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{payment ? "Edit payment" : "Record payment"}</DialogTitle>
           <DialogDescription>{payment ? `Fix this payment to ${subcontractor.name}. Their totals and 1099 amount update to match.` : `Money you paid ${subcontractor.name}. It counts toward their 1099 total and your expenses.`}</DialogDescription>

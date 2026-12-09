@@ -59,7 +59,7 @@ export function DeleteInvoiceDialog({ open, onOpenChange, inv, customerName, ite
 
   return (
     <Dialog open={open} onOpenChange={v => !busy && onOpenChange(v)}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="dialog-delete-invoice">
+      <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto" data-testid="dialog-delete-invoice">
         <DialogHeader>
           <DialogTitle>Delete invoice {inv.invoiceNumber}?</DialogTitle>
           <DialogDescription data-testid="text-delete-step">Step {step} of 3 · {step === 1 ? "Review what will be removed" : step === 2 ? "Confirm you understand" : "Type the invoice number"}</DialogDescription>

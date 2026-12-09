@@ -114,7 +114,7 @@ export function GoogleCalendarDialog({ open, onOpenChange }: { open: boolean; on
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0" data-testid="dialog-google-calendar">
+        <DialogContent className="max-w-xl max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden [&>*]:min-w-0" data-testid="dialog-google-calendar">
           <DialogHeader>
             <DialogTitle>Google Calendar</DialogTitle>
             <DialogDescription>Show jobs in Google Calendar, and show Google Calendar events here.</DialogDescription>

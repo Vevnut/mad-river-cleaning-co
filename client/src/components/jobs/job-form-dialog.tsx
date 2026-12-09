@@ -219,7 +219,7 @@ export function JobFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="dialog-job-form">
+      <DialogContent className="max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" data-testid="dialog-job-form">
         <DialogHeader>
           <DialogTitle>New Job</DialogTitle>
           <DialogDescription>Schedule a cleaning job for a property.</DialogDescription>

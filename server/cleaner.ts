@@ -39,7 +39,7 @@ export async function me(res: Response): Promise<Me> {
 
 // A job is "theirs" when they're its assigned staff member or its subcontractor.
 const JOBS = `SELECT j.*, p.name property_name, p.address_line1, p.address_line2, p.city, p.state, p.zip,
-    c.name customer_name, a.subcontractor_id sub_id, a.pay sub_pay,
+    a.subcontractor_id sub_id, a.pay sub_pay,
     (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id) checklist_total,
     (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id AND k.is_completed=1) checklist_done,
     (SELECT count(*) FROM job_issues i WHERE i.job_id=j.id AND i.from_office=1 AND i.seen_at IS NULL) unread_messages
@@ -55,7 +55,6 @@ function summary(r: any, m: Me) {
     // Replies from the office the cleaner hasn't opened yet.
     unreadMessages: Number(r.unread_messages ?? 0),
     property: { name: r.property_name, addressLine1: r.address_line1, addressLine2: r.address_line2, city: r.city, state: r.state, zip: r.zip },
-    customerName: r.customer_name,
     // Pay is the subcontractor's own; staff pay isn't tracked in the app.
     pay: m.subcontractorId && r.sub_id === m.subcontractorId ? r.sub_pay : null,
     checklist: { done: r.checklist_done, total: r.checklist_total },

@@ -140,7 +140,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
           <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatTime(job.scheduledTime)}</span>
           <span>{jobTypeLabel(job.jobType)}</span>
         </p>
-        <p className="text-sm text-muted-foreground">For {job.customerName}{job.pay != null && <> · <span className="font-medium text-foreground">You earn {formatMoney(job.pay)}</span></>}</p>
+        {job.pay != null && <p className="text-sm font-medium">You earn {formatMoney(job.pay)}</p>}
         {job.startedAt && <p className="text-sm text-muted-foreground" data-testid="text-cleaner-started">
           Started {clockTime(job.startedAt)}{job.completedAt ? ` · finished ${clockTime(job.completedAt)} · ${elapsed(job.startedAt, job.completedAt)} on site` : ""}
         </p>}

@@ -85,7 +85,7 @@ export function ServiceSettings({ propertyId }: { propertyId?: number }) {
           {s.internalNotes && <p className="text-xs mt-2 text-muted-foreground">Internal: {s.internalNotes}</p>}
         </div><Button variant="outline" size="sm" onClick={() => setEdit({ ...s })}>Edit</Button>
       </div>)}
-      <Dialog open={!!edit} onOpenChange={v => !v && setEdit(null)}><DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={!!edit} onOpenChange={v => !v && setEdit(null)}><DialogContent className="max-w-xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader><DialogTitle>{edit?.id ? "Edit service" : edit?.serviceId ? "Add common job to property" : "Create common job"}</DialogTitle><DialogDescription>{propertyId ? "Set this property's price and invoice behavior. This does not schedule a work order." : "Save reusable service defaults. Add them to individual properties when needed."}</DialogDescription></DialogHeader>
         {edit && <form className="space-y-4" onSubmit={e => { e.preventDefault(); save(edit); }}>
           {propertyId && !edit.id && <Field label="Service source"><Choice label="Service source" value={String(edit.serviceId || "custom")} options={[{ value: "custom", label: "Create a new service" }, ...catalog.filter(c => c.active && !services.some(s => s.serviceId === c.id)).map(c => ({ value: String(c.id), label: c.name }))]} onChange={id => {

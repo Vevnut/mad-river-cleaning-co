@@ -65,7 +65,7 @@ export function JobTemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto" data-testid="dialog-job-template-form">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" data-testid="dialog-job-template-form">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit Job Template" : "New Job Template"}</DialogTitle>
         </DialogHeader>

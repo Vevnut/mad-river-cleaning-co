@@ -112,7 +112,7 @@ export default function QuoteDetailPage() {
     </div>
     {error && !modal && <p role="alert" className="text-destructive text-sm">{error}</p>}
 
-    <Dialog open={!!modal} onOpenChange={v => !v && !busy && setModal("")}><DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+    <Dialog open={!!modal} onOpenChange={v => !v && !busy && setModal("")}><DialogContent className="max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <DialogHeader><DialogTitle>{modal === "invoice" ? "What should this invoice bill?" : "What's this job for?"}</DialogTitle>
         <DialogDescription>Tick the services that apply. Change the quantity or price if a rate needs it.{q.isProspect ? " This also adds them to Customers." : ""}{modal === "job" && !q.propertyId && q.prospectAddressLine1 ? " Their address is added to Properties, where you can fill in the details." : ""}{modal === "invoice" ? " If this work already has a job, invoice from the job instead so it isn't billed twice." : ""}</DialogDescription></DialogHeader>
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); create(); }}>

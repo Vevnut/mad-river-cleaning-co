@@ -158,7 +158,7 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaultKind = "supp
   return (
     <>
       <Dialog open={open} onOpenChange={v => !busy && onOpenChange(v)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="dialog-expense">
+        <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto" data-testid="dialog-expense">
           <DialogHeader>
             <DialogTitle>{expense ? "Edit expense" : f.kind === "mileage" ? "Add gas" : "Add supply cost"}</DialogTitle>
             <DialogDescription>{f.kind === "mileage" ? "What you spent on gas for the business." : "Anything you bought for the business."}</DialogDescription>
