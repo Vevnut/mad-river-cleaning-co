@@ -105,7 +105,7 @@ try {
   await check("no price, internal notes or customer contact details", !d.text.includes("777.77") && !d.text.includes("SECRET-INTERNAL")
     && !d.text.includes("owner-secret@") && !d.text.includes("555-0199") && !("price" in d.body));
   await check("staff don't see pay", d.body.pay === null);
-  await check("turnover timing is shown", d.body.stays.lastCheckOut?.checkOutDate === day(0) && d.body.stays.nextCheckIn?.checkInDate === day(2) && d.body.stays.nextCheckIn.guestCount === 2);
+  await check("turnover timing shows checkout but not the next check-in", d.body.stays.lastCheckOut?.checkOutDate === day(0) && !("nextCheckIn" in d.body.stays) && !("checkInTime" in d.body.property));
   await check("guest names and phones stay private", !d.text.includes("SECRET-GUEST") && !d.text.includes("555-0177"));
   await check("someone else's job is not found", (await call(annT, "GET", `/api/cleaner/jobs/${otherJob}`)).status === 404 && (await call(annT, "GET", `/api/cleaner/jobs/${benJob}`)).status === 404);
 

@@ -78,12 +78,11 @@ const stay = (s: any) => s && { checkInDate: s.check_in_date, checkOutDate: s.ch
 
 async function detail(r: any, m: Me) {
   const p = (await db.get("SELECT * FROM properties WHERE id=?", r.property_id))!;
-  // Turnover timing: the guests leaving on or before the clean, and the next guests arriving.
+  // Turnover timing: when the last guests leave. The next check-in is left out on purpose, so a clean
+  // is done on its day and not pushed toward the next arrival.
   // Guest names and phone numbers stay in the office.
   const lastOut = await db.get(`SELECT * FROM stays WHERE property_id=? AND status<>'canceled' AND check_out_date<=?
     ORDER BY check_out_date DESC LIMIT 1`, r.property_id, r.scheduled_date);
-  const nextIn = await db.get(`SELECT * FROM stays WHERE property_id=? AND status<>'canceled' AND check_in_date>=?
-    ORDER BY check_in_date LIMIT 1`, r.property_id, r.scheduled_date);
   return {
     ...summary(r, m),
     notes: r.customer_notes, cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes,
@@ -91,14 +90,14 @@ async function detail(r: any, m: Me) {
     property: {
       ...summary(r, m).property,
       unitType: p.unit_type, bedrooms: p.bedrooms, fullBathrooms: p.full_bathrooms, halfBathrooms: p.half_bathrooms, bathrooms: p.bathrooms,
-      maxOccupancy: p.max_occupancy, checkInTime: p.check_in_time, checkOutTime: p.check_out_time,
+      maxOccupancy: p.max_occupancy, checkOutTime: p.check_out_time,
       beds: { king: p.bed_king, queen: p.bed_queen, full: p.bed_full, twin: p.bed_twin, bunk: p.bed_bunk, sofa: p.bed_sofa },
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
       wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
     },
     checklistItems: (await db.all("SELECT id, label, is_completed, required, section FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
       .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required), section: k.section ?? "" })),
-    stays: { lastCheckOut: stay(lastOut), nextCheckIn: stay(nextIn) },
+    stays: { lastCheckOut: stay(lastOut) },
     startedAt: r.started_at ?? null,
     // At least one is needed before the cleaner can finish.
     finalPhotos: Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n),

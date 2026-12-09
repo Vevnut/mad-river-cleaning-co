@@ -114,7 +114,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
   const missingRequired = job.checklistItems.filter(i => i.required && !i.isCompleted);
   const finalPhotos = photos.filter(ph => ph.section === "final_walkthrough").length;
   const today = businessDate();
-  const { lastCheckOut, nextCheckIn } = job.stays;
+  const { lastCheckOut } = job.stays;
   const { done, total } = job.checklist;
   const checklistOk = missingRequired.length === 0 && (total === 0 || done === total);
   const blockers = [...missingRequired.map(i => i.label), ...(finalPhotos ? [] : ["Add a Final Walkthrough photo of the finished clean"])];
@@ -189,10 +189,9 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
             <p className="flex items-center gap-2 font-medium"><Info className="h-4 w-4 text-primary" />Good to know</p>
             <Text>{p.houseNotes}</Text>
           </div>}
-          {(lastCheckOut || nextCheckIn) && <div className="space-y-1 border-t pt-3">
+          {lastCheckOut && <div className="space-y-1 border-t pt-3">
             <p className="flex items-center gap-2 font-medium"><CalendarClock className="h-4 w-4 text-primary" />Guests</p>
             {lastCheckOut && <p>Last guests check out <strong>{formatDay(lastCheckOut.checkOutDate)}</strong> by {formatTime(p.checkOutTime)}.</p>}
-            {nextCheckIn && <p>Next guests check in <strong>{formatDay(nextCheckIn.checkInDate)}</strong> from {formatTime(p.checkInTime)}{nextCheckIn.guestCount ? ` · ${nextCheckIn.guestCount} guests` : ""}.</p>}
           </div>}
           <div className="space-y-1 border-t pt-3">
             <p className="flex items-center gap-2 font-medium"><BedDouble className="h-4 w-4 text-primary" />The property</p>

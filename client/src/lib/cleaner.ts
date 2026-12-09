@@ -22,13 +22,13 @@ export type CleanerJob = CleanerJobSummary & {
   notes: string | null; cleanerNotes: string | null; damageNotes: string | null; canEdit: boolean;
   property: CleanerAddress & {
     unitType: string; bedrooms: number; fullBathrooms: number | null; halfBathrooms: number | null; bathrooms: number;
-    maxOccupancy: number; checkInTime: string; checkOutTime: string;
+    maxOccupancy: number; checkOutTime: string;
     beds: Record<"king" | "queen" | "full" | "twin" | "bunk" | "sofa", number>;
     entryInstructions: string; accessNotes: string | null; supplyNotes: string | null;
     wifiNetwork: string | null; wifiPassword: string | null; parkingNotes: string | null; houseNotes: string | null;
   };
   checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean; section: string }[];
-  stays: { lastCheckOut: CleanerStay; nextCheckIn: CleanerStay };
+  stays: { lastCheckOut: CleanerStay };
   startedAt: string | null;
   upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };
   supplies: CleanerSupply[];
