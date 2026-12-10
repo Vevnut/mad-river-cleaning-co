@@ -36,7 +36,7 @@ function isoDate(d: Date) {
 }
 function startOfWeek(d: Date) {
   const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day; // Monday start
+  const diff = -day; // Sunday start, same as Scheduling
   const m = new Date(d);
   m.setDate(d.getDate() + diff);
   m.setHours(0, 0, 0, 0);
