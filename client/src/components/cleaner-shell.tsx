@@ -1,11 +1,19 @@
 import { Switch, Route, Redirect, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarOff, History, LogOut, Menu, Phone } from "lucide-react";
+import { CalendarOff, Check, History, LogOut, Menu, Moon, Phone, Smartphone, Sun } from "lucide-react";
 import { signOut } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useTheme, type ThemePreference } from "@/components/theme-provider";
+
+// Dark mode for the cleaner app: saved on the phone, or follow the phone's own setting.
+const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "Match phone", icon: Smartphone },
+];
 import { MadRiverMark } from "@/components/logo";
 import { type CleanerMe, type CleanerTimeOff, dial } from "@/lib/cleaner";
 import CleanerJobsPage from "@/pages/cleaner-jobs";
@@ -18,6 +26,7 @@ export function CleanerShell({ email }: { email: string }) {
   const { data: me } = useQuery<CleanerMe>({ queryKey: ["/api/cleaner/me"] });
   const { data: timeOff = [] } = useQuery<CleanerTimeOff[]>({ queryKey: ["/api/cleaner/time-off"], staleTime: 60_000 });
   const [, navigate] = useLocation();
+  const { preference, setPreference } = useTheme();
   const phone = me?.office.phone;
   return (
     // The office layout locks page scrolling (html/body overflow:hidden), so the cleaner app scrolls in its own box.
@@ -50,6 +59,14 @@ export function CleanerShell({ email }: { email: string }) {
             <DropdownMenuItem className="h-11 gap-2" onSelect={() => navigate("/history")} data-testid="link-cleaner-history">
               <History className="h-4 w-4" /> {me?.pay ? "Past jobs & pay" : "Past jobs"}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Appearance</DropdownMenuLabel>
+            {THEMES.map(t => (
+              <DropdownMenuItem key={t.value} className="h-11 gap-2" onSelect={() => setPreference(t.value)} data-testid={`button-theme-${t.value}`}>
+                <t.icon className="h-4 w-4" /> {t.label}
+                {preference === t.value && <Check className="ml-auto h-4 w-4 text-primary" aria-label="Selected" />}
+              </DropdownMenuItem>
+            ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem className="h-11 gap-2" onSelect={() => signOut("#/crew")} data-testid="button-cleaner-sign-out">
               <LogOut className="h-4 w-4" /> Sign out

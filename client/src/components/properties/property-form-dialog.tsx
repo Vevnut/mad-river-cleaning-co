@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { parseHouseCodes, serializeHouseCodes, type HouseCode } from "@shared/house-codes";
+import { HouseCodesEditor, incompleteCode } from "@/components/properties/house-codes-editor";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -99,9 +101,12 @@ export function PropertyFormDialog({
   });
   const [bedKing, bedQueen, bedFull, bedTwin, bedBunk, bedSofa] = form.watch(["bedKing", "bedQueen", "bedFull", "bedTwin", "bedBunk", "bedSofa"]);
   const watchedBeds = { bedKing, bedQueen, bedFull, bedTwin, bedBunk, bedSofa };
+  // Other codes at the house, kept outside the form fields (a list of name + code rows).
+  const [codes, setCodes] = useState<HouseCode[]>([]);
 
   useEffect(() => {
     if (open) {
+      setCodes(parseHouseCodes(property?.houseCodes));
       form.reset(
         property
           ? {
@@ -146,7 +151,10 @@ export function PropertyFormDialog({
 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
+      const half = incompleteCode(codes);
+      if (half) throw new Error(half.label.trim() ? `Add the code for "${half.label.trim()}", or remove that row.` : "One of the other codes has no name. Name it or remove that row.");
       const payload = {
+        houseCodes: serializeHouseCodes(codes),
         ...values,
         addressLine2: values.addressLine2 || null,
         accessNotes: values.accessNotes || null,
@@ -567,6 +575,7 @@ export function PropertyFormDialog({
               )}
             />
               </div>
+            <HouseCodesEditor codes={codes} onChange={setCodes} />
             <FormField
               control={form.control}
               name="parkingNotes"

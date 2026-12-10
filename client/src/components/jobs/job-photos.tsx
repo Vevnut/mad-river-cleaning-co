@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ClipboardCheck, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, ClipboardCheck, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { apiRequest, apiUrl, authHeaders, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { toJpeg } from "@/lib/image";
@@ -13,9 +14,11 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-type Section = "damage" | "final_walkthrough";
+type Section = "damage" | "final_walkthrough" | "request";
 // Office photos say who added them; cleaner photos (apiBase "/api/cleaner") say whether it was you.
-export type Photo = { id: number; jobId: number; section: Section; originalName: string; size: number; createdAt: string; createdBy?: string; mine?: boolean };
+// Photos in the "request" section answer one of the office's photo requests (requestId).
+export type Photo = { id: number; jobId: number; section: Section; requestId?: number | null; originalName: string; size: number; createdAt: string; createdBy?: string; mine?: boolean };
+export type PhotoRequest = { id: number; jobId: number; note: string; photos: number };
 
 /** Photos are private, so they're fetched with the sign-in header rather than a public URL. */
 function usePhotoUrl(path: string) {
@@ -61,8 +64,8 @@ export function PhotoThumb({ photo, path, onOpen, onDelete }: { photo: { id: num
 
 type Access = { apiBase: string; readOnly: boolean; canDelete: (p: Photo) => boolean };
 
-function PhotoSection({ jobId, section, title, description, icon, photos, children, apiBase, readOnly, canDelete }: {
-  jobId: number; section: Section; title: string; description: string; icon: React.ReactNode; photos: Photo[]; children?: React.ReactNode;
+function PhotoSection({ jobId, section, requestId, title, description, icon, action, photos, children, apiBase, readOnly, canDelete }: {
+  jobId: number; section: Section; requestId?: number; title: string; description: string; icon: React.ReactNode; action?: React.ReactNode; photos: Photo[]; children?: React.ReactNode;
 } & Access) {
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -70,6 +73,12 @@ function PhotoSection({ jobId, section, title, description, icon, photos, childr
   const [viewing, setViewing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Photo | null>(null);
   const key = [`${apiBase}/jobs`, jobId, "photos"];
+  const testKey = requestId ? `request-${requestId}` : section;
+  // A request's photo count lives on the request list (and the cleaner's job), so refresh those too.
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: key });
+    if (section === "request") queryClient.invalidateQueries({ queryKey: [`${apiBase}/jobs`, jobId, "photo-requests"] });
+  };
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -79,7 +88,7 @@ function PhotoSection({ jobId, section, title, description, icon, photos, childr
     for (const file of list) {
       try {
         const blob = await toJpeg(file);
-        const res = await fetch(apiUrl(`${apiBase}/jobs/${jobId}/photos?section=${section}&name=${encodeURIComponent(file.name)}`), {
+        const res = await fetch(apiUrl(`${apiBase}/jobs/${jobId}/photos?section=${section}${requestId ? `&request=${requestId}` : ""}&name=${encodeURIComponent(file.name)}`), {
           method: "POST", headers: { ...authHeaders(), "Content-Type": "image/jpeg" } as HeadersInit, body: blob,
         });
         if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || "Upload failed.");
@@ -91,21 +100,21 @@ function PhotoSection({ jobId, section, title, description, icon, photos, childr
       }
     }
     if (input.current) input.current.value = "";
-    queryClient.invalidateQueries({ queryKey: key });
+    refresh();
     if (saved) toast({ title: `${saved} photo${saved === 1 ? "" : "s"} added to ${title}` });
   };
 
   const remove = useMutation({
     mutationFn: async (id: number) => apiRequest("DELETE", `${apiBase}/job-photos/${id}`),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: key }); toast({ title: "Photo deleted" }); },
+    onSuccess: () => { refresh(); toast({ title: "Photo deleted" }); },
     onError: (err: Error) => toast({ title: "Couldn't delete photo", description: err.message, variant: "destructive" }),
     onSettled: () => setDeleting(null),
   });
 
   return (
-    <Card data-testid={`card-photos-${section}`}>
+    <Card data-testid={`card-photos-${testKey}`}>
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">{icon}{title}</CardTitle>
+        <CardTitle className="flex items-center gap-2 text-base">{icon}<span className="min-w-0 flex-1">{title}</span>{action}</CardTitle>
         <p className="text-xs text-muted-foreground">{description}</p>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -116,7 +125,7 @@ function PhotoSection({ jobId, section, title, description, icon, photos, childr
             onClick={() => input.current?.click()}
             disabled={uploading > 0}
             className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-dashed text-muted-foreground hover-elevate disabled:opacity-60"
-            data-testid={`button-add-photo-${section}`}
+            data-testid={`button-add-photo-${testKey}`}
           >
             {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
             <span className="text-[10px]">{uploading ? `Adding ${uploading}…` : "Add Photos"}</span>
@@ -124,7 +133,7 @@ function PhotoSection({ jobId, section, title, description, icon, photos, childr
         </div>
         <input
           ref={input} type="file" accept="image/*" multiple className="hidden"
-          onChange={e => upload(e.target.files)} data-testid={`input-photo-${section}`}
+          onChange={e => upload(e.target.files)} data-testid={`input-photo-${testKey}`}
         />
         {!photos.length && <p className="text-xs text-muted-foreground">No photos yet.</p>}
       </CardContent>
@@ -152,8 +161,61 @@ function PhotoSection({ jobId, section, title, description, icon, photos, childr
   );
 }
 
-export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBase = "/api", readOnly = false, canDelete = () => true }: {
-  jobId: number; damageNotes: string | null; onSaveDamageNotes: (notes: string) => void; saving: boolean;
+/**
+ * Photos the office asked for on this job, one card per request. The office (manage) adds and
+ * removes requests; the cleaner answers each with photos and must before finishing the job.
+ */
+function PhotoRequests({ jobId, photos, manage, access }: { jobId: number; photos: Photo[]; manage: boolean; access: Access }) {
+  const { toast } = useToast();
+  const { apiBase } = access;
+  const key = [`${apiBase}/jobs`, jobId, "photo-requests"];
+  const { data: requests = [] } = useQuery<PhotoRequest[]>({
+    queryKey: key, queryFn: async () => (await apiRequest("GET", `${apiBase}/jobs/${jobId}/photo-requests`)).json(),
+  });
+  const [note, setNote] = useState("");
+  const add = useMutation({
+    mutationFn: async () => apiRequest("POST", `/api/jobs/${jobId}/photo-requests`, { note }),
+    onSuccess: () => { setNote(""); queryClient.invalidateQueries({ queryKey: key }); toast({ title: "Photo request added", description: "The cleaner sees it on this job and must add the photo before finishing." }); },
+    onError: (err: Error) => toast({ title: "Couldn't add the request", description: err.message, variant: "destructive" }),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: number) => apiRequest("DELETE", `/api/photo-requests/${id}`),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: key }); toast({ title: "Photo request removed" }); },
+    onError: (err: Error) => toast({ title: "Couldn't remove the request", description: err.message, variant: "destructive" }),
+  });
+  if (!manage && !requests.length) return null;
+  const answered = (id: number) => photos.filter(p => p.requestId === id);
+
+  return (
+    <div className="space-y-3" data-testid="photo-requests">
+      <div className="flex items-center gap-2">
+        <Camera className="h-4 w-4 text-primary" />
+        <h3 className="text-base font-semibold">Photo requests</h3>
+        {requests.length > 0 && <span className="text-xs text-muted-foreground">{requests.filter(r => answered(r.id).length).length} of {requests.length} done</span>}
+      </div>
+      {manage && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (note.trim()) add.mutate(); }}>
+        <Input value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="What should the cleaner photograph? e.g. Hot tub cover, stain on couch"
+          aria-label="New photo request" data-testid="input-photo-request" />
+        <Button type="submit" disabled={!note.trim() || add.isPending} className="shrink-0 gap-1" data-testid="button-add-photo-request"><Plus className="h-4 w-4" />Request</Button>
+      </form>}
+      {manage && !requests.length && <p className="text-xs text-muted-foreground">No requests on this job. Add one and the cleaner must take that photo before they can finish.</p>}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {requests.map(r => {
+          const list = answered(r.id);
+          return <PhotoSection key={r.id} jobId={jobId} section="request" requestId={r.id} title={r.note}
+            description={list.length ? "Done. Add more if it helps." : manage ? "Waiting for the cleaner." : "The office asked for this photo. Needed before you finish."}
+            icon={list.length ? <CheckCircle2 className="h-4 w-4 shrink-0 text-status-completed" /> : <Camera className="h-4 w-4 shrink-0 text-status-partial" />}
+            action={manage && !list.length ? <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remove request: ${r.note}`}
+              onClick={() => remove.mutate(r.id)} disabled={remove.isPending} data-testid={`button-remove-photo-request-${r.id}`}><X className="h-4 w-4" /></Button> : undefined}
+            photos={list} {...access} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBase = "/api", readOnly = false, canDelete = () => true, manageRequests = false }: {
+  jobId: number; damageNotes: string | null; onSaveDamageNotes: (notes: string) => void; saving: boolean; manageRequests?: boolean;
 } & Partial<Access>) {
   const { data: photos = [] } = useQuery<Photo[]>({
     queryKey: [`${apiBase}/jobs`, jobId, "photos"],
@@ -165,6 +227,8 @@ export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBa
   const changed = notes !== (damageNotes ?? "");
 
   return (
+    <div className="space-y-4">
+    <PhotoRequests jobId={jobId} photos={photos} manage={manageRequests} access={access} />
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <PhotoSection
         jobId={jobId} section="damage" title="Damage"
@@ -198,6 +262,7 @@ export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBa
         icon={<ClipboardCheck className="h-4 w-4 text-primary" />}
         photos={photos.filter(p => p.section === "final_walkthrough")} {...access}
       />
+    </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { pgTable, text, bigint, doublePrecision as real, customType } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { houseCodesText } from "./house-codes";
 
 /* ============================================================================
  * Mad River Cleaning Co. — Data Model
@@ -107,6 +108,8 @@ export const properties = pgTable("properties", {
   wifiPassword: text("wifi_password"),
   parkingNotes: text("parking_notes"),
   houseNotes: text("house_notes"),
+  // Other codes at the house (garage, lockbox, alarm…): JSON list, see shared/house-codes.ts.
+  houseCodes: text("house_codes"),
   cleaningFrequency: text("cleaning_frequency", {
     enum: ["weekly", "biweekly", "monthly", "turnover", "one_time"],
   }).notNull(),
@@ -123,6 +126,7 @@ export const insertPropertySchema = createInsertSchema(properties).omit({ id: tr
   halfBathrooms: z.number().int().min(0).nullable().optional(),
   standardDepartureRate: z.number().min(0).nullable().optional(),
   ownerRate: z.number().min(0).nullable().optional(),
+  houseCodes: houseCodesText,
 });
 export type InsertProperty = typeof properties.$inferInsert;
 export type Property = typeof properties.$inferSelect;
@@ -223,6 +227,8 @@ export const jobs = pgTable("jobs", {
   internalNotes: text("internal_notes"),
   customerNotes: text("customer_notes"),
   damageNotes: text("damage_notes"),
+  // The cleaner's notes to the office about supplies at the house, written on the job.
+  supplyNotes: text("supply_notes"),
   price: real("price").notNull(),
   rateType: text("rate_type", { enum: ["standard", "owner", "custom"] }).notNull().default("custom"),
   beforePhotos: text("before_photos").notNull().default("[]"), // JSON string array

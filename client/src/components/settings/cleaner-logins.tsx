@@ -132,7 +132,7 @@ export function CleanerLogins() {
         <div>
           <CardTitle className="text-base">Cleaner logins</CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            Cleaners see only their own jobs: address, entry instructions, beds, checklist, guest timing and photos. Subcontractors also see their pay.
+            Cleaners see only their own jobs: address, entry instructions and codes, beds, checklist and photos. Subcontractors also see their pay.
             They never see prices, invoices, customer contact details or internal notes.
           </p>
         </div>

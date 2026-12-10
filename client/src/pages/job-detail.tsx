@@ -3,7 +3,7 @@ import { useParams, Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, Home, Building2, Clock, User, DollarSign, Plus, X,
-  CheckCircle2, Play, Ban, ListChecks, Receipt, Sparkles,
+  CheckCircle2, Play, Ban, ListChecks, Receipt, Sparkles, Package,
 } from "lucide-react";
 import type { Job, Property, Customer, Staff, JobTemplate, ServiceChecklist } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -550,12 +550,20 @@ export default function JobDetailPage() {
 
       <JobSubcontractor jobId={job.id} jobPrice={job.price} jobDate={job.scheduledDate} />
 
-      {/* Damage and final walkthrough photos (private to the workspace) */}
+      {job.supplyNotes && (
+        <Card data-testid="card-cleaner-supply-notes">
+          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Package className="h-4 w-4 text-primary" />Supply notes from the cleaner</CardTitle></CardHeader>
+          <CardContent><p className="whitespace-pre-wrap text-sm">{job.supplyNotes}</p></CardContent>
+        </Card>
+      )}
+
+      {/* Photo requests for the cleaner, then damage and final walkthrough photos (private to the workspace) */}
       <JobPhotos
         jobId={job.id}
         damageNotes={job.damageNotes ?? null}
         onSaveDamageNotes={(damageNotes) => updateJob.mutate({ damageNotes })}
         saving={updateJob.isPending}
+        manageRequests
       />
     </div>
   );

@@ -1,3 +1,4 @@
+import { parseHouseCodes } from "@shared/house-codes";
 import { useState } from "react";
 import { useParams, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -184,6 +185,12 @@ export default function PropertyDetailPage() {
             <div data-testid="text-property-wifi">
               <p className="text-xs font-medium text-muted-foreground">Wi-Fi</p>
               <p>{property.wifiNetwork}{property.wifiNetwork && property.wifiPassword && " · "}{property.wifiPassword && <span className="font-mono">{property.wifiPassword}</span>}</p>
+            </div>
+          )}
+          {parseHouseCodes(property.houseCodes).length > 0 && (
+            <div data-testid="text-property-codes">
+              <p className="text-xs font-medium text-muted-foreground">Other codes</p>
+              {parseHouseCodes(property.houseCodes).map((c, i) => <p key={i}>{c.label}: <span className="font-mono">{c.code}</span></p>)}
             </div>
           )}
           {property.parkingNotes && (

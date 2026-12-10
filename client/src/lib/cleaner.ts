@@ -17,23 +17,23 @@ export type CleanerJobSummary = {
   status: "scheduled" | "in_progress" | "completed" | "invoiced"; startedAt: string | null; completedAt: string | null; unreadMessages: number;
   property: CleanerAddress; pay: number | null; checklist: { done: number; total: number };
 };
-export type CleanerStay = { checkInDate: string; checkOutDate: string; guestCount: number | null } | null;
 export type CleanerJob = CleanerJobSummary & {
-  notes: string | null; cleanerNotes: string | null; damageNotes: string | null; canEdit: boolean;
+  notes: string | null; cleanerNotes: string | null; damageNotes: string | null; supplyNotes: string | null; canEdit: boolean;
   property: CleanerAddress & {
     unitType: string; bedrooms: number; fullBathrooms: number | null; halfBathrooms: number | null; bathrooms: number;
-    maxOccupancy: number; checkOutTime: string;
+    maxOccupancy: number; houseCodes: import("@shared/house-codes").HouseCode[];
     beds: Record<"king" | "queen" | "full" | "twin" | "bunk" | "sofa", number>;
     entryInstructions: string; accessNotes: string | null; supplyNotes: string | null;
     wifiNetwork: string | null; wifiPassword: string | null; parkingNotes: string | null; houseNotes: string | null;
   };
   checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean; section: string }[];
-  stays: { lastCheckOut: CleanerStay };
+  photoRequests: CleanerPhotoRequest[];
   startedAt: string | null;
   upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };
   supplies: CleanerSupply[];
   issues: { id: number; body: string; createdAt: string; mine: boolean; resolved: boolean; fromOffice: boolean; author: string }[];
 };
+export type CleanerPhotoRequest = { id: number; note: string; photos: number };
 export type CleanerSupply = { id: number; name: string; quantity: number; unit: string; reorderAt: number | null; notes: string; low: boolean; flaggedAt: string | null; flaggedByMe: boolean };
 export type CleanerTimeOff = { id: number; startDate: string; endDate: string; note: string; jobs: { id: number; scheduledDate: string; propertyName: string }[] };
 export type CleanerHistory = { jobs: CleanerJobSummary[]; payments: { paidDate: string; amount: number; method: string | null }[] };

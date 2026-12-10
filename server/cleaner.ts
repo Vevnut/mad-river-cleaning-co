@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "./db";
 import { credentials, createAccount, setPassword, endSessions } from "./auth";
 import { subcontractorPay } from "./subcontractors";
-import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto } from "./job-photos";
+import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto, listPhotoRequests, openPhotoRequests } from "./job-photos";
+import { parseHouseCodes } from "@shared/house-codes";
 import { tasksFor } from "./upkeep";
 import { supplyRow, SUPPLY_SELECT, adjustSupply } from "./supplies";
 import { registerCleanerTimeOff } from "./time-off";
@@ -74,31 +75,27 @@ async function openJob(m: Me, id: number) {
   return r;
 }
 
-const stay = (s: any) => s && { checkInDate: s.check_in_date, checkOutDate: s.check_out_date, guestCount: s.guest_count };
-
 async function detail(r: any, m: Me) {
   const p = (await db.get("SELECT * FROM properties WHERE id=?", r.property_id))!;
-  // Turnover timing: when the last guests leave. The next check-in is left out on purpose, so a clean
-  // is done on its day and not pushed toward the next arrival.
-  // Guest names and phone numbers stay in the office.
-  const lastOut = await db.get(`SELECT * FROM stays WHERE property_id=? AND status<>'canceled' AND check_out_date<=?
-    ORDER BY check_out_date DESC LIMIT 1`, r.property_id, r.scheduled_date);
+  // No guest stays at all: no names, no check-out or check-in times. A clean is done on its
+  // scheduled day, not fitted around the next arrival.
   return {
     ...summary(r, m),
-    notes: r.customer_notes, cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes,
+    notes: r.customer_notes, cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes, supplyNotes: r.supply_notes ?? null,
     canEdit: OPEN.includes(r.status),
     property: {
       ...summary(r, m).property,
       unitType: p.unit_type, bedrooms: p.bedrooms, fullBathrooms: p.full_bathrooms, halfBathrooms: p.half_bathrooms, bathrooms: p.bathrooms,
-      maxOccupancy: p.max_occupancy, checkOutTime: p.check_out_time,
+      maxOccupancy: p.max_occupancy, houseCodes: parseHouseCodes(p.house_codes),
       beds: { king: p.bed_king, queen: p.bed_queen, full: p.bed_full, twin: p.bed_twin, bunk: p.bed_bunk, sofa: p.bed_sofa },
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
       wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
     },
     checklistItems: (await db.all("SELECT id, label, is_completed, required, section FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
       .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required), section: k.section ?? "" })),
-    stays: { lastCheckOut: stay(lastOut) },
     startedAt: r.started_at ?? null,
+    // Photos the office asked for on this job; each needs one before the cleaner can finish.
+    photoRequests: (await listPhotoRequests(r.id)).map(({ id, note, photos }) => ({ id, note, photos })),
     // At least one is needed before the cleaner can finish.
     finalPhotos: Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n),
     upkeep: await upkeepFor(r, m),
@@ -142,6 +139,7 @@ const deltaSchema = z.object({ delta: z.number().int().min(-100).max(100).refine
 const flagSchema = z.object({ low: z.boolean() });
 const issueSchema = z.object({ body: z.string().trim().min(1, "Write what's wrong.").max(2000) });
 const notesSchema = z.object({ damageNotes: z.string().max(4000).nullable().transform(v => v?.trim() || null) });
+const supplyNotesSchema = z.object({ supplyNotes: z.string().max(2000).nullable().transform(v => v?.trim() || null) });
 const checkSchema = z.object({ isCompleted: z.boolean() });
 const parse = <T>(schema: z.ZodType<T>, body: unknown): T => {
   const r = schema.safeParse(body ?? {});
@@ -248,6 +246,15 @@ export function registerCleaner(app: Express) {
     res.json(await detail(await myJob(m, r.id), m));
   });
 
+  // Notes about supplies at the house for the office ("out of dish soap"). Allowed after invoicing
+  // too, like messages: it's about the house, not the bill.
+  app.post("/api/cleaner/jobs/:id/supply-notes", async (req, res) => {
+    const m = await me(res), r = await myJob(m, Number(req.params.id));
+    const { supplyNotes } = parse(supplyNotesSchema, req.body);
+    await db.run("UPDATE jobs SET supply_notes=? WHERE id=?", supplyNotes, r.id);
+    res.json(await detail(await myJob(m, r.id), m));
+  });
+
   // Problems at the house, for the office. Allowed after invoicing too: a problem can turn up late.
   app.post("/api/cleaner/jobs/:id/issues", async (req, res) => {
     const m = await me(res), r = await myJob(m, Number(req.params.id));
@@ -279,6 +286,10 @@ export function registerCleaner(app: Express) {
     // And a photo of the finished clean.
     if (r.status !== "completed" && !Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n))
       fail(409, "Add at least one Final Walkthrough photo of the finished clean first.");
+    // And every photo the office asked for.
+    const asked = r.status !== "completed" ? await openPhotoRequests(r.id) : [];
+    if (asked.length)
+      fail(409, `Add the photo${asked.length === 1 ? "" : "s"} the office asked for: ${asked.slice(0, 5).map(a => a.note).join("; ")}${asked.length > 5 ? ` and ${asked.length - 5} more` : ""}.`);
     // Completing never invoices: billing stays with the office.
     if (r.status !== "completed")
       await db.run("UPDATE jobs SET status='completed', completed_at=? WHERE id=?", new Date().toISOString(), r.id);
@@ -292,8 +303,13 @@ export function registerCleaner(app: Express) {
 
   app.post("/api/cleaner/jobs/:id/photos", photoUpload, async (req, res) => {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
-    const { createdBy, ...photo } = await addJobPhoto(r.id, String(req.query.section || ""), req.body, req.query.name, m.email);
+    const { createdBy, ...photo } = await addJobPhoto(r.id, String(req.query.section || ""), req.body, req.query.name, m.email, req.query.request);
     res.status(201).json({ ...photo, mine: true });
+  });
+
+  app.get("/api/cleaner/jobs/:id/photo-requests", async (req, res) => {
+    const m = await me(res), r = await myJob(m, Number(req.params.id));
+    res.json((await listPhotoRequests(r.id)).map(({ id, jobId, note, photos }) => ({ id, jobId, note, photos })));
   });
 
   app.get("/api/cleaner/job-photos/:id/file", async (req, res) => sendJobPhoto(res, await myPhoto(await me(res), Number(req.params.id))));

@@ -54,6 +54,18 @@ async function parse(body: unknown) {
 }
 
 export function registerSupplies(app: Express) {
+  // Cleaners' notes about supplies, written on their jobs, newest first (last 60 days).
+  app.get("/api/supply-notes", async (_req, res) => {
+    const since = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+    const list = await db.all(`SELECT j.id, j.scheduled_date, j.supply_notes, p.name property_name, s.name staff_name, b.name sub_name
+      FROM jobs j JOIN properties p ON p.id=j.property_id LEFT JOIN staff s ON s.id=j.assigned_staff_id
+      LEFT JOIN job_subcontractors a ON a.job_id=j.id LEFT JOIN subcontractors b ON b.id=a.subcontractor_id
+      WHERE j.supply_notes IS NOT NULL AND j.supply_notes<>'' AND j.scheduled_date>=?
+      ORDER BY j.scheduled_date DESC, j.id DESC LIMIT 100`, since);
+    res.json(list.map(r => ({ jobId: Number(r.id), date: r.scheduled_date, notes: r.supply_notes, propertyName: r.property_name,
+      cleaner: [r.staff_name, r.sub_name].filter(Boolean).join(" + ") || "Unassigned" })));
+  });
+
   app.get("/api/supplies", async (_req, res) => {
     res.json((await db.all(`${SELECT} ORDER BY s.property_id NULLS FIRST, p.name, lower(s.name), s.id`)).map(row));
   });

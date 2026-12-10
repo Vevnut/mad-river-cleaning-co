@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, MessageSquare, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
 import { daysBetween, upkeepState } from "@shared/upkeep";
 import { Button } from "@/components/ui/button";
@@ -64,11 +64,26 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
   </>;
 }
 
-/** Supplies kept at this house: count with − / +, or flag something as running low. */
+/**
+ * Supplies at this house: count what's kept here with − / +, flag something as running low, and
+ * write the office a note ("out of dish soap", "need more trash bags"). The note shows on the
+ * office's job page and Supplies page.
+ */
 export function HouseSuppliesSection({ job, send, busy }: { job: CleanerJob; send: Send; busy: boolean }) {
-  if (!job.supplies.length) return null;
-  return <Section icon={<Package className="h-4 w-4 text-primary" />} title="Supplies at this house" testId="cleaner-supplies">
-    <p className="text-muted-foreground">Fix the counts if they're off, and flag anything running low so the office can restock it.</p>
+  const [notes, setNotes] = useState(job.supplyNotes ?? "");
+  useEffect(() => setNotes(job.supplyNotes ?? ""), [job.supplyNotes]);
+  const changed = notes.trim() !== (job.supplyNotes ?? "");
+  return <Section icon={<Package className="h-4 w-4 text-primary" />} title={job.supplies.length ? "Supplies at this house" : "Supplies"} testId="cleaner-supplies">
+    <div className="space-y-2" data-testid="cleaner-supply-notes">
+      <Textarea rows={2} maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} aria-label="Notes about supplies for the office"
+        placeholder="Notes about supplies for the office: out of dish soap, need more trash bags, toilet paper low…" data-testid="textarea-supply-notes" />
+      <Button variant="outline" size="sm" className="h-9" disabled={busy || !changed}
+        onClick={() => { void send(`/api/cleaner/jobs/${job.id}/supply-notes`, { supplyNotes: notes }, "Supply notes sent to the office"); }} data-testid="button-save-supply-notes">
+        {job.supplyNotes && !notes.trim() ? "Clear note" : "Save note"}
+      </Button>
+    </div>
+    {job.supplies.length > 0 && <>
+    <p className="border-t pt-3 text-muted-foreground">Fix the counts if they're off, and flag anything running low so the office can restock it.</p>
     <ul className="divide-y">
       {job.supplies.map(s => <li key={s.id} className="space-y-1.5 py-2" data-testid={`cleaner-supply-${s.id}`}>
         <div className="flex items-center gap-2">
@@ -83,6 +98,7 @@ export function HouseSuppliesSection({ job, send, busy }: { job: CleanerJob; sen
           : <Button variant="outline" size="sm" className="h-9" disabled={busy} onClick={() => { void send(`/api/cleaner/jobs/${job.id}/supplies/${s.id}/flag`, { low: true }, `${s.name} flagged for the office`); }}>Running low</Button>}
       </li>)}
     </ul>
+    </>}
   </Section>;
 }
 

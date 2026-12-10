@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Minus, Package, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link } from "wouter";
+import { MessageSquareText, Minus, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Property } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -19,6 +20,27 @@ type Supply = { id: number; name: string; propertyId: number | null; propertyNam
 const OURS = "ours";
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/supplies"] });
+
+type SupplyNote = { jobId: number; date: string; notes: string; propertyName: string; cleaner: string };
+const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+/** What cleaners wrote about supplies on their jobs in the last 60 days, newest first. */
+function CleanerSupplyNotes() {
+  const { data: notes = [] } = useQuery<SupplyNote[]>({ queryKey: ["/api/supply-notes"] });
+  const [all, setAll] = useState(false);
+  if (!notes.length) return null;
+  const shown = all ? notes : notes.slice(0, 5);
+  return <div className="rounded-lg border p-3 space-y-2" data-testid="card-supply-notes">
+    <p className="flex items-center gap-2 text-sm font-semibold"><MessageSquareText className="h-4 w-4 text-primary" />Notes from cleaners</p>
+    <ul className="divide-y text-sm">
+      {shown.map(n => <li key={n.jobId} className="py-2">
+        <p className="text-xs text-muted-foreground"><Link href={`/jobs/${n.jobId}`} className="font-medium text-foreground hover:underline">{n.propertyName}</Link> · {shortDay(n.date)} · {n.cleaner}</p>
+        <p className="whitespace-pre-wrap">{n.notes}</p>
+      </li>)}
+    </ul>
+    {notes.length > 5 && <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${notes.length}`}</Button>}
+  </div>;
+}
 
 export default function SuppliesPage() {
   const { toast } = useToast();
@@ -45,6 +67,7 @@ export default function SuppliesPage() {
       </div>
       <Button onClick={() => setEditing("new")} className="gap-1.5" data-testid="button-add-supply"><Plus className="h-4 w-4" />Add item</Button>
     </div>
+    <CleanerSupplyNotes />
     <div className="flex flex-wrap items-center gap-3">
       <Input className="max-w-xs" placeholder="Search items" aria-label="Search supplies" value={search} onChange={e => setSearch(e.target.value)} />
       <Select value={where} onValueChange={setWhere}><SelectTrigger className="w-52" aria-label="Filter by location"><SelectValue /></SelectTrigger><SelectContent>

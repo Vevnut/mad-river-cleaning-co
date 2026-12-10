@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ArrowLeft, BedDouble, CalendarClock, Car, Check, ChevronDown, Clock, Copy, Flag, Info, KeyRound, ListChecks, MapPin, Navigation, Package, Phone, PlayCircle, StickyNote, Wifi } from "lucide-react";
+import { ArrowLeft, BedDouble, Car, Check, ChevronDown, Clock, Copy, Flag, Info, KeyRound, ListChecks, MapPin, Navigation, Package, Phone, PlayCircle, StickyNote, Wifi } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -28,10 +28,10 @@ function Section({ icon, title, children }: { icon: React.ReactNode; title: stri
   );
 }
 const Text = ({ children }: { children: string }) => <p className="whitespace-pre-wrap">{children}</p>;
-/** One-tap copy for the Wi-Fi password. Some phones block the clipboard; the text is selectable either way. */
-function CopyButton({ value, label }: { value: string; label: string }) {
+/** One-tap copy for the Wi-Fi password and house codes. Some phones block the clipboard; the text is selectable either way. */
+function CopyButton({ value, label, testId = "button-copy-wifi" }: { value: string; label: string; testId?: string }) {
   const { toast } = useToast();
-  return <Button type="button" variant="outline" size="sm" className="h-8 gap-1" aria-label={`Copy ${label}`} data-testid="button-copy-wifi"
+  return <Button type="button" variant="outline" size="sm" className="h-8 gap-1" aria-label={`Copy ${label}`} data-testid={testId}
     onClick={() => navigator.clipboard?.writeText(value).then(() => toast({ title: `${label} copied` }), () => toast({ title: "Couldn't copy", description: "Press and hold the text to copy it instead." }))}>
     <Copy className="h-3.5 w-3.5" />Copy</Button>;
 }
@@ -114,19 +114,20 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
   const missingRequired = job.checklistItems.filter(i => i.required && !i.isCompleted);
   const finalPhotos = photos.filter(ph => ph.section === "final_walkthrough").length;
   const today = businessDate();
-  const { lastCheckOut } = job.stays;
+  // Photos the office asked for that still need one: each blocks finishing, like the final walkthrough photo.
+  const openRequests = job.photoRequests.filter(r => !photos.some(ph => ph.requestId === r.id));
   const { done, total } = job.checklist;
   const checklistOk = missingRequired.length === 0 && (total === 0 || done === total);
-  const blockers = [...missingRequired.map(i => i.label), ...(finalPhotos ? [] : ["Add a Final Walkthrough photo of the finished clean"])];
+  const blockers = [...missingRequired.map(i => i.label), ...(finalPhotos ? [] : ["Add a Final Walkthrough photo of the finished clean"]), ...openRequests.map(r => `Photo the office asked for: ${r.note}`)];
 
   // Where the visit is: the first step not done yet is the current one.
-  const states = [started, checklistOk, finalPhotos > 0, finished];
+  const states = [started, checklistOk, finalPhotos > 0 && !openRequests.length, finished];
   const current = states.findIndex(s => !s);
   const state = (i: number): StepState => (states[i] ? "done" : i === current ? "current" : "todo");
   const steps = [
     { id: "step-arrive", label: "Arrive", detail: job.startedAt ? clockTime(job.startedAt) : started ? "Started" : "Start job", state: state(0) },
     { id: "step-checklist", label: "Checklist", detail: total ? `${done}/${total}` : "None", state: state(1) },
-    { id: "step-photos", label: "Photos", detail: finalPhotos ? `${finalPhotos} final` : "Needed", state: state(2) },
+    { id: "step-photos", label: "Photos", detail: openRequests.length ? `${openRequests.length} asked` : finalPhotos ? `${finalPhotos} final` : "Needed", state: state(2) },
     { id: "step-finish", label: "Finish", detail: finished ? "Done" : blockers.length ? `${blockers.length} left` : "Ready", state: state(3) },
   ];
 
@@ -157,7 +158,7 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
           <MapPin className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block text-base font-semibold">Job info</span>
-            {!showInfo && <span className="block truncate text-xs text-muted-foreground">{p.addressLine1}, {p.city} · entry, {p.wifiNetwork || p.wifiPassword ? "Wi-Fi, " : ""}guests, beds</span>}
+            {!showInfo && <span className="block truncate text-xs text-muted-foreground">{p.addressLine1}, {p.city} · entry, {p.houseCodes.length ? "codes, " : ""}{p.wifiNetwork || p.wifiPassword ? "Wi-Fi, " : ""}beds</span>}
           </span>
           <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${showInfo ? "rotate-180" : ""}`} />
         </button>
@@ -175,6 +176,12 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
             <p className="flex items-center gap-2 font-medium"><KeyRound className="h-4 w-4 text-primary" />Getting in</p>
             <Text>{p.entryInstructions || "No entry instructions yet. Ask the office."}</Text>
             {p.accessNotes && <Text>{p.accessNotes}</Text>}
+            {p.houseCodes.length > 0 && <ul className="space-y-1 pt-1" data-testid="cleaner-house-codes">
+              {p.houseCodes.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-2">
+                <span>{c.label}: <span className="select-all break-all font-mono font-medium">{c.code}</span></span>
+                <CopyButton value={c.code} label={`${c.label} code`} testId={`button-copy-code-${i}`} />
+              </li>)}
+            </ul>}
           </div>
           {p.parkingNotes && <div className="space-y-1 border-t pt-3" data-testid="cleaner-parking">
             <p className="flex items-center gap-2 font-medium"><Car className="h-4 w-4 text-primary" />Parking</p>
@@ -188,10 +195,6 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
           {p.houseNotes && <div className="space-y-1 border-t pt-3" data-testid="cleaner-house-notes">
             <p className="flex items-center gap-2 font-medium"><Info className="h-4 w-4 text-primary" />Good to know</p>
             <Text>{p.houseNotes}</Text>
-          </div>}
-          {lastCheckOut && <div className="space-y-1 border-t pt-3">
-            <p className="flex items-center gap-2 font-medium"><CalendarClock className="h-4 w-4 text-primary" />Guests</p>
-            {lastCheckOut && <p>Last guests check out <strong>{formatDay(lastCheckOut.checkOutDate)}</strong> by {formatTime(p.checkOutTime)}.</p>}
           </div>}
           <div className="space-y-1 border-t pt-3">
             <p className="flex items-center gap-2 font-medium"><BedDouble className="h-4 w-4 text-primary" />The property</p>

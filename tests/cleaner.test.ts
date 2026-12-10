@@ -84,7 +84,8 @@ try {
   const annT = annLogin.token;
   await check("a cleaner signs in and is told they're a cleaner", !!annT && annLogin.role === "cleaner");
   for (const path of ["/api/customers", "/api/jobs", "/api/invoices", "/api/expenses", "/api/subcontractors", "/api/staff",
-    "/api/settings", "/api/team/cleaners", `/api/jobs/${annJob}/photos`, "/api/stays", "/api/calendar/feed", "/api/properties", "/api/job-subcontractors"])
+    "/api/settings", "/api/team/cleaners", `/api/jobs/${annJob}/photos`, "/api/stays", "/api/calendar/feed", "/api/properties", "/api/job-subcontractors",
+    "/api/supply-notes", `/api/jobs/${annJob}/photo-requests`])
     await check(`a cleaner can't open ${path}`, (await call(annT, "GET", path)).status === 403);
   await check("a cleaner can't create accounts", (await call(annT, "POST", "/api/team", { email: "evil@example.test", password: "Evil-test-only-123" })).status === 403);
   await check("a cleaner can't create cleaner logins", (await call(annT, "POST", "/api/team/cleaners", { email: "e@example.test", password: annPw, staffId: ann })).status === 403);
@@ -105,9 +106,49 @@ try {
   await check("no price, internal notes or customer contact details", !d.text.includes("777.77") && !d.text.includes("SECRET-INTERNAL")
     && !d.text.includes("owner-secret@") && !d.text.includes("555-0199") && !("price" in d.body));
   await check("staff don't see pay", d.body.pay === null);
-  await check("turnover timing shows checkout but not the next check-in", d.body.stays.lastCheckOut?.checkOutDate === day(0) && !("nextCheckIn" in d.body.stays) && !("checkInTime" in d.body.property));
+  await check("no guest stays at all: no check-out, no check-in, no guest count", !("stays" in d.body) && !("checkInTime" in d.body.property) && !("checkOutTime" in d.body.property) && !d.text.includes(day(2)));
   await check("guest names and phones stay private", !d.text.includes("SECRET-GUEST") && !d.text.includes("555-0177"));
   await check("someone else's job is not found", (await call(annT, "GET", `/api/cleaner/jobs/${otherJob}`)).status === 404 && (await call(annT, "GET", `/api/cleaner/jobs/${benJob}`)).status === 404);
+
+  // ---- Other codes at the house ----
+  await check("the office can't save a code with no name", (await call(owner, "PATCH", `/api/properties/${p.id}`, { houseCodes: JSON.stringify([{ label: "", code: "1" }]) })).status === 400);
+  await check("the office saves other codes for a house", (await call(owner, "PATCH", `/api/properties/${p.id}`,
+    { houseCodes: JSON.stringify([{ label: "Garage", code: "8642" }, { label: "Owner's closet", code: "1357" }]) })).status === 200);
+  const coded = (await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body.property.houseCodes;
+  await check("the cleaner sees the house's other codes", coded.length === 2 && coded[0].label === "Garage" && coded[0].code === "8642");
+
+  // ---- Supply notes ----
+  const sn = await call(annT, "POST", `/api/cleaner/jobs/${annJob}/supply-notes`, { supplyNotes: "  Out of dish soap  " });
+  await check("a cleaner writes a supply note on their job", sn.status === 200 && sn.body.supplyNotes === "Out of dish soap");
+  await check("they can't write one on someone else's job", (await call(annT, "POST", `/api/cleaner/jobs/${otherJob}/supply-notes`, { supplyNotes: "x" })).status === 404
+    && (await call(annT, "POST", `/api/cleaner/jobs/${benJob}/supply-notes`, { supplyNotes: "x" })).status === 404);
+  const officeNotes = (await call(owner, "GET", "/api/supply-notes")).body;
+  await check("the office sees it on the Supplies page list", officeNotes.some((n: any) => n.jobId === annJob && n.notes === "Out of dish soap" && n.cleaner === "Ann Cleaner"));
+  await check("and on the job itself", (await call(owner, "GET", `/api/jobs/${annJob}`)).body.supplyNotes === "Out of dish soap");
+
+  // ---- Photo requests from the office ----
+  const reqJob = await job(ann, day(1));
+  await check("the office can't add an empty request", (await call(owner, "POST", `/api/jobs/${reqJob}/photo-requests`, { note: " " })).status === 400);
+  const reqs = (await call(owner, "POST", `/api/jobs/${reqJob}/photo-requests`, { note: "Hot tub cover" })).body;
+  const reqId = reqs[0].id;
+  await check("the office asks for a photo on a job", reqs.length === 1 && reqs[0].note === "Hot tub cover" && reqs[0].photos === 0);
+  const rd = (await call(annT, "GET", `/api/cleaner/jobs/${reqJob}`)).body;
+  await check("the cleaner sees the request on their job", rd.photoRequests.length === 1 && rd.photoRequests[0].note === "Hot tub cover");
+  const benEarly = (await login("ben@example.test", benPw)).token;
+  await check("another cleaner can't see or answer it", (await call(benEarly, "GET", `/api/cleaner/jobs/${reqJob}/photo-requests`)).status === 404
+    && (await upload(benEarly, `/api/cleaner/jobs/${reqJob}/photos?section=request&request=${reqId}`)).status === 404);
+  assert.equal((await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=final_walkthrough`)).status, 201);
+  const blocked = await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`);
+  await check("the job can't be finished until the requested photo is added", blocked.status === 409 && blocked.body.message.includes("Hot tub cover"));
+  await check("a request photo must name a request on this job", (await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=request`)).status === 404
+    && (await upload(annT, `/api/cleaner/jobs/${annJob}/photos?section=request&request=${reqId}`)).status === 404);
+  const answer = await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=request&request=${reqId}`);
+  await check("the cleaner answers the request with a photo", answer.status === 201 && (await answer.json()).requestId === reqId);
+  await check("the office sees it answered", (await call(owner, "GET", `/api/jobs/${reqJob}/photo-requests`)).body[0].photos === 1);
+  await check("a request with photos can't be removed", (await call(owner, "DELETE", `/api/photo-requests/${reqId}`)).status === 409);
+  await check("now the job can be finished", (await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`)).body.status === "completed");
+  const spare = (await call(owner, "POST", `/api/jobs/${reqJob}/photo-requests`, { note: "Spare" })).body.find((r: any) => r.note === "Spare");
+  await check("an unanswered request can be removed", (await call(owner, "DELETE", `/api/photo-requests/${spare.id}`)).status === 204);
 
   const ticked = await call(annT, "PATCH", `/api/cleaner/jobs/${annJob}/checklist/${item1}`, { isCompleted: true });
   await check("a cleaner checks off a checklist item", ticked.status === 200 && ticked.body.checklist.done === 1);
@@ -152,6 +193,15 @@ try {
   await call(benT, "POST", `/api/cleaner/jobs/${benJob}/complete`);
   await check("completing a job adds it to what they're owed", (await call(benT, "GET", "/api/cleaner/me")).body.pay.owed === 85);
   await check("a subcontractor can't see the staff cleaner's job", (await call(benT, "GET", `/api/cleaner/jobs/${annJob}`)).status === 404);
+  // One person on file twice (as staff and as a subcontractor), with one login linked to both.
+  const benStaff = await insert("INSERT INTO staff (name, role, email, phone, color_tag, active) VALUES (?,?,?,?,?,1)", "Ben Sub", "cleaner", "ben-staff@example.test", "", "#654321");
+  const benStaffJob = await job(benStaff, day(4));
+  (await db.run("UPDATE auth_users SET staff_id=? WHERE email=?", benStaff, "ben@example.test"));
+  const both = (await call(benT, "GET", "/api/cleaner/jobs")).body.jobs.map((j: any) => j.id);
+  await check("a login linked to both records sees jobs from either, and nobody else's", both.includes(benJob) && both.includes(benStaffJob)
+    && !both.includes(annJob) && !both.includes(otherJob));
+  await check("pay still shows only on their subcontractor job", (await call(benT, "GET", "/api/cleaner/jobs")).body.jobs.every((j: any) => (j.id === benJob) === (j.pay != null)));
+  (await db.run("UPDATE auth_users SET staff_id=NULL WHERE email=?", "ben@example.test"));
 
   // ---- Staying signed in ----
   const status = await (await fetch(`${base}/api/auth/status`)).json();
