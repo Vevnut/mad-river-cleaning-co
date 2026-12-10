@@ -16,7 +16,7 @@ const finished = (j: CleanerJobSummary) => j.status === "completed" || j.status 
 // Business dates are YYYY-MM-DD strings; do the date math at noon UTC so no time zone can shift a day.
 const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 = Sunday
-const mondayOf = (day: string) => shift(day, -((weekday(day) + 6) % 7));
+const weekStartOf = (day: string) => shift(day, -weekday(day)); // weeks run Sunday to Saturday, same as the office calendars
 const monthOf = (day: string) => `${day.slice(0, 7)}-01`;
 const addMonths = (first: string, n: number) => {
   const d = new Date(`${first}T12:00:00Z`);
@@ -25,7 +25,7 @@ const addMonths = (first: string, n: number) => {
 };
 const PAST_DAYS = 14, AHEAD_DAYS = 60; // the window /api/cleaner/jobs returns
 const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 /** Every day covered by the cleaner's time off, for marking the calendar. */
 function offDaysOf(list: CleanerTimeOff[]) {
@@ -46,7 +46,7 @@ function DayCell({ d, jobs, selected, today, off, dim, onPick, tall }: {
         ${selected ? "border-primary bg-primary text-primary-foreground" : isToday ? "border-primary/60 bg-primary/10" : off ? "border-dashed border-muted-foreground/40 bg-muted/60" : "border-border bg-card hover:bg-accent"}
         ${(d < today || dim) && !selected ? "opacity-60" : ""}`}>
       {tall && <span className={`text-[10px] font-medium uppercase tracking-wide ${selected ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-        {WEEKDAYS[(weekday(d) + 6) % 7]}
+        {WEEKDAYS[weekday(d)]}
       </span>}
       <span className="text-base font-semibold leading-none">{Number(d.slice(8))}</span>
       {off && !jobs.length
@@ -60,7 +60,7 @@ function DayCell({ d, jobs, selected, today, off, dim, onPick, tall }: {
 }
 
 /**
- * The cleaner's calendar: a Monday-to-Sunday strip or a whole month. Tap a day to list its jobs;
+ * The cleaner's calendar: a Sunday-to-Saturday strip or a whole month. Tap a day to list its jobs;
  * arrows move a week or a month. Days off are marked. Opens on today.
  */
 type View = "week" | "month" | "list";
@@ -77,7 +77,7 @@ function CalendarView({ jobs, today, offDays, hideId }: { jobs: CleanerJobSummar
   const mode: "week" | "month" = view === "month" ? "month" : "week";
   const show: "dots" | "list" = view === "list" ? "list" : "dots";
   const [selected, setSelected] = useState(today);
-  const [monday, setMonday] = useState(() => mondayOf(today));
+  const [weekStart, setWeekStart] = useState(() => weekStartOf(today));
   const [month, setMonth] = useState(() => monthOf(today));
   const byDay = useMemo(() => {
     const m = new Map<string, CleanerJobSummary[]>();
@@ -90,18 +90,18 @@ function CalendarView({ jobs, today, offDays, hideId }: { jobs: CleanerJobSummar
     localStorage.setItem("mrcc.crew.calendar", v);
     localStorage.removeItem("mrcc.crew.calendarShow");
     // Keep the selected day in view.
-    if (v === "month") setMonth(monthOf(selected)); else setMonday(mondayOf(selected));
+    if (v === "month") setMonth(monthOf(selected)); else setWeekStart(weekStartOf(selected));
   };
   const landOn = (inView: string[]) => setSelected(inView.includes(today) ? today : inView.find(d => byDay.get(d)?.length) ?? inView[0]);
 
   // Week
-  const weekDays = Array.from({ length: 7 }, (_, i) => shift(monday, i));
-  const goWeek = (n: number) => { const m = shift(monday, n * 7); setMonday(m); landOn(Array.from({ length: 7 }, (_, i) => shift(m, i))); };
-  // Month: whole weeks, Monday first, from the week holding the 1st to the week holding the last day.
+  const weekDays = Array.from({ length: 7 }, (_, i) => shift(weekStart, i));
+  const goWeek = (n: number) => { const m = shift(weekStart, n * 7); setWeekStart(m); landOn(Array.from({ length: 7 }, (_, i) => shift(m, i))); };
+  // Month: whole weeks, Sunday first, from the week holding the 1st to the week holding the last day.
   const monthEnd = shift(addMonths(month, 1), -1);
-  const gridStart = mondayOf(month);
+  const gridStart = weekStartOf(month);
   const gridDays: string[] = [];
-  for (let d = gridStart; d <= monthEnd || weekday(d) !== 1; d = shift(d, 1)) gridDays.push(d);
+  for (let d = gridStart; d <= monthEnd || weekday(d) !== 0; d = shift(d, 1)) gridDays.push(d);
   const goMonth = (n: number) => { const m = addMonths(month, n); setMonth(m); const end = shift(addMonths(m, 1), -1); const days: string[] = []; for (let d = m; d <= end; d = shift(d, 1)) days.push(d); landOn(days); };
 
   const inView = mode === "week" ? weekDays : gridDays.filter(d => d.slice(0, 7) === month.slice(0, 7));
@@ -109,10 +109,10 @@ function CalendarView({ jobs, today, offDays, hideId }: { jobs: CleanerJobSummar
   const dayJobs = byDay.get(selected) ?? [];
   // The "Next up" card above already shows that job big; don't repeat it in the day's list.
   const list = dayJobs.filter(j => j.id !== hideId);
-  const canBack = mode === "week" ? monday > mondayOf(firstDay) : month > monthOf(firstDay);
-  const canNext = mode === "week" ? monday < mondayOf(lastDay) : month < monthOf(lastDay);
+  const canBack = mode === "week" ? weekStart > weekStartOf(firstDay) : month > monthOf(firstDay);
+  const canNext = mode === "week" ? weekStart < weekStartOf(lastDay) : month < monthOf(lastDay);
   const title = mode === "week"
-    ? (monday === mondayOf(today) ? "This week" : `Week of ${short(monday)}`)
+    ? (weekStart === weekStartOf(today) ? "This week" : `Week of ${short(weekStart)}`)
     : new Date(`${month}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
   const sub = `${mode === "week" ? `${short(weekDays[0])} – ${short(weekDays[6])} · ` : ""}${toDo ? `${toDo} job${toDo === 1 ? "" : "s"} to do` : "nothing to do"}`;
 

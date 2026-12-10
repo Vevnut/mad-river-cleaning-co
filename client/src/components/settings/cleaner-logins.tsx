@@ -27,7 +27,9 @@ function AddLogin({ open, onOpenChange, taken }: { open: boolean; onOpenChange: 
   const { data: subs = [] } = useSubcontractors();
   const [person, setPerson] = useState(""), [email, setEmail] = useState(""), [password, setPassword] = useState("");
   const freeStaff = staff.filter(s => s.active && !taken.some(t => t.staffId === s.id));
-  const freeSubs = subs.filter(s => s.active && !taken.some(t => t.subcontractorId === s.id));
+  // Many cleaners are on file as both staff and a subcontractor with the same name; the staff entry is the one to pick, so hide the copy.
+  const staffNames = new Set(staff.filter(s => s.active).map(s => s.name.trim().toLowerCase()));
+  const freeSubs = subs.filter(s => s.active && !taken.some(t => t.subcontractorId === s.id) && !staffNames.has(s.name.trim().toLowerCase()));
   const pick = (value: string) => {
     setPerson(value);
     const [kind, id] = value.split(":");
@@ -62,7 +64,7 @@ function AddLogin({ open, onOpenChange, taken }: { open: boolean; onOpenChange: 
                 {freeStaff.length > 0 && <SelectGroup><SelectLabel>Staff</SelectLabel>
                   {freeStaff.map(s => <SelectItem key={`s${s.id}`} value={`staff:${s.id}`}>{s.name}</SelectItem>)}</SelectGroup>}
                 {freeSubs.length > 0 && <SelectGroup><SelectLabel>Subcontractors</SelectLabel>
-                  {freeSubs.map(s => <SelectItem key={`b${s.id}`} value={`sub:${s.id}`}>{s.name}</SelectItem>)}</SelectGroup>}
+                  {freeSubs.map(s => <SelectItem key={`b${s.id}`} value={`sub:${s.id}`}>{s.name} (subcontractor)</SelectItem>)}</SelectGroup>}
               </SelectContent>
             </Select>
             {!freeStaff.length && !freeSubs.length && <p className="text-xs text-muted-foreground">Everyone active already has a login. Add people under Staff &amp; Roles or Subcontractors first.</p>}
