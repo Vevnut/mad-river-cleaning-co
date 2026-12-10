@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Copy, KeyRound, Plus } from "lucide-react";
+import { Copy, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Staff } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -21,11 +21,17 @@ type CleanerLogin = {
 const KEY = ["/api/team/cleaners"];
 const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
 
-function AddLogin({ open, onOpenChange, taken }: { open: boolean; onOpenChange: (o: boolean) => void; taken: CleanerLogin[] }) {
+function AddLogin({ open, onOpenChange, taken, preset = "" }: { open: boolean; onOpenChange: (o: boolean) => void; taken: CleanerLogin[]; preset?: string }) {
   const { toast } = useToast();
   const { data: staff = [] } = useQuery<Staff[]>({ queryKey: ["/api/staff"] });
   const { data: subs = [] } = useSubcontractors();
   const [person, setPerson] = useState(""), [email, setEmail] = useState(""), [password, setPassword] = useState("");
+  // Start fresh each time; opened from a staff member's row, they're already picked with their email filled in.
+  useEffect(() => {
+    if (!open) return;
+    setPerson(preset); setPassword("");
+    setEmail((preset.startsWith("staff:") ? staff.find(s => `staff:${s.id}` === preset)?.email : "") || "");
+  }, [open, preset]);
   const freeStaff = staff.filter(s => s.active && !taken.some(t => t.staffId === s.id));
   // Many cleaners are on file as both staff and a subcontractor with the same name; the staff entry is the one to pick, so hide the copy.
   const staffNames = new Set(staff.filter(s => s.active).map(s => s.name.trim().toLowerCase()));
@@ -115,11 +121,18 @@ function ResetPassword({ login, onClose }: { login: CleanerLogin | null; onClose
   );
 }
 
-/** Settings → Cleaner logins: who can sign in to My jobs, and turning them off. */
-export function CleanerLogins() {
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", office: "Office", cleaner: "Cleaner" };
+
+/**
+ * Settings → Staff & Logins: everyone on staff with their cleaner login (or a button to add one),
+ * then logins that belong to subcontractors. Who can sign in to My jobs, and turning them off.
+ */
+export function StaffAndLogins({ staffList, loading, onNew, onEdit, onDelete }: {
+  staffList: Staff[]; loading: boolean; onNew: () => void; onEdit: (s: Staff) => void; onDelete: (s: Staff) => void;
+}) {
   const { toast } = useToast();
-  const { data: logins = [], isLoading } = useQuery<CleanerLogin[]>({ queryKey: KEY });
-  const [adding, setAdding] = useState(false);
+  const { data: logins = [] } = useQuery<CleanerLogin[]>({ queryKey: KEY });
+  const [adding, setAdding] = useState<string | null>(null); // "" = pick anyone, "staff:12" = that person
   const [resetting, setResetting] = useState<CleanerLogin | null>(null);
   const crewLink = `${window.location.origin}${window.location.pathname}#/crew`;
   const toggle = useMutation({
@@ -127,21 +140,38 @@ export function CleanerLogins() {
     onSuccess: (_r, v) => { refresh(); toast({ title: v.active ? "Login turned on" : "Login turned off", description: v.active ? undefined : "They've been signed out." }); },
     onError: (err: Error) => toast({ title: "Couldn't change login", description: err.message, variant: "destructive" }),
   });
+  const subLogins = logins.filter(l => !l.staffId);
+
+  // The login part of a row: email, reset password, on/off.
+  const loginControls = (l: CleanerLogin) => (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+      <span className="min-w-0 truncate text-muted-foreground" data-testid={`text-login-${l.id}`}>{l.email}</span>
+      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setResetting(l)}>Reset password</Button>
+      <label className="flex items-center gap-1.5 text-muted-foreground">
+        <Switch checked={l.active} disabled={toggle.isPending} onCheckedChange={active => toggle.mutate({ id: l.id, active })} aria-label={`Login for ${l.name}`} />
+        {l.active ? "On" : "Off"}
+      </label>
+    </div>
+  );
 
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-3">
         <div>
-          <CardTitle className="text-base">Cleaner logins</CardTitle>
+          <CardTitle className="text-base">Staff &amp; Logins</CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            Cleaners see only their own jobs: address, entry instructions and codes, beds, checklist and photos. Subcontractors also see their pay.
+            Cleaners with a login see only their own jobs: address, entry instructions and codes, beds, checklist and photos. Subcontractors also see their pay.
             They never see prices, invoices, customer contact details or internal notes.
           </p>
         </div>
-        <Button size="sm" className="gap-1.5" onClick={() => setAdding(true)} data-testid="button-add-cleaner-login"><Plus className="h-3.5 w-3.5" /> Add login</Button>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAdding("")} data-testid="button-add-cleaner-login"><KeyRound className="h-3.5 w-3.5" /> Add login</Button>
+          <Button size="sm" className="gap-1.5" onClick={onNew} data-testid="button-new-staff"><Plus className="h-3.5 w-3.5" /> New Staff Member</Button>
+        </div>
       </CardHeader>
-      <CardContent>
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm">
           <span className="text-muted-foreground">Send cleaners this sign-in link:</span>
           <code className="min-w-0 flex-1 truncate text-xs" data-testid="text-crew-link">{crewLink}</code>
           <Button size="sm" variant="outline" className="gap-1.5" onClick={async () => {
@@ -149,30 +179,59 @@ export function CleanerLogins() {
             catch { toast({ title: "Couldn't copy", description: "Press and hold the link to copy it instead." }); }
           }}><Copy className="h-3.5 w-3.5" /> Copy</Button>
         </div>
-        {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !logins.length ? (
-          <p className="text-sm text-muted-foreground">No cleaner logins yet.</p>
+
+        {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : !staffList.length ? (
+          <p className="py-6 text-center text-sm text-muted-foreground" data-testid="empty-staff-list">No staff members yet.</p>
         ) : (
-          <ul className="divide-y">
-            {logins.map(l => (
-              <li key={l.id} className="flex flex-wrap items-center gap-3 py-3" data-testid={`row-cleaner-login-${l.id}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    {l.name}<Badge variant="secondary">{l.kind === "staff" ? "Staff" : "Subcontractor"}</Badge>
-                    {!l.personActive && <Badge variant="outline">Inactive person</Badge>}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">{l.email}</p>
-                </div>
-                <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setResetting(l)}><KeyRound className="h-3.5 w-3.5" /> Reset password</Button>
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Switch checked={l.active} disabled={toggle.isPending} onCheckedChange={active => toggle.mutate({ id: l.id, active })} aria-label={`Login for ${l.name}`} />
-                  {l.active ? "On" : "Off"}
-                </label>
-              </li>
-            ))}
+          <ul className="space-y-2">
+            {staffList.map(s => {
+              const login = logins.find(l => l.staffId === s.id);
+              return (
+                <li key={s.id} className="flex items-start justify-between gap-3 rounded-md border p-3" data-testid={`row-staff-${s.id}`}>
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div className="mt-1.5 h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: s.colorTag }} data-testid={`swatch-staff-${s.id}`} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="max-w-full truncate text-sm font-medium">{s.name}</p>
+                        <Badge variant="outline" className="shrink-0 text-[10px]">{ROLE_LABEL[s.role]}</Badge>
+                        {!s.active && <Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">Inactive</Badge>}
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">{[s.email, s.phone].filter(Boolean).join(" · ")}</p>
+                      {login ? loginControls(login) : s.active && (
+                        <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => setAdding(`staff:${s.id}`)} data-testid={`button-add-login-staff-${s.id}`}>
+                          <KeyRound className="h-3.5 w-3.5" /> Add login
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} data-testid={`button-edit-staff-${s.id}`}><Pencil className="h-3.5 w-3.5" /></Button>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => onDelete(s)} aria-label={`Delete ${s.name}`} data-testid={`button-delete-staff-${s.id}`}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
+
+        {subLogins.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Subcontractor logins</p>
+            <ul className="space-y-2">
+              {subLogins.map(l => (
+                <li key={l.id} className="space-y-1 rounded-md border p-3" data-testid={`row-cleaner-login-${l.id}`}>
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                    {l.name}<Badge variant="secondary">Subcontractor</Badge>
+                    {!l.personActive && <Badge variant="outline">Inactive person</Badge>}
+                  </p>
+                  {loginControls(l)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </CardContent>
-      <AddLogin open={adding} onOpenChange={setAdding} taken={logins} />
+      <AddLogin open={adding !== null} onOpenChange={o => !o && setAdding(null)} taken={logins} preset={adding ?? ""} />
       <ResetPassword login={resetting} onClose={() => setResetting(null)} />
     </Card>
   );

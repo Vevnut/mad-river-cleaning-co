@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, Building2, FileText, ListChecks, Users, Bell, KeyRound, DatabaseBackup, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, Building2, FileText, ListChecks, Users, Bell, DatabaseBackup, Sparkles } from "lucide-react";
 import type { AppSettings, JobTemplate, Staff } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/tabs";
 import { JobTemplateDialog } from "@/components/settings/job-template-dialog";
 import { StaffDialog } from "@/components/settings/staff-dialog";
-import { CleanerLogins } from "@/components/settings/cleaner-logins";
+import { StaffAndLogins } from "@/components/settings/cleaner-logins";
 import { FullBackup } from "@/components/settings/full-backup";
 import { DeepCleaningSettings } from "@/components/settings/deep-cleaning-settings";
 import { formatMoney } from "@/lib/format";
@@ -91,7 +91,6 @@ export default function SettingsPage() {
   const [staffDialogOpen, setStaffDialogOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
 
-  const ROLE_LABEL: Record<string, string> = { admin: "Admin", office: "Office", cleaner: "Cleaner" };
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -114,10 +113,7 @@ export default function SettingsPage() {
             <ListChecks className="h-3.5 w-3.5" /> Job Type Templates
           </TabsTrigger>
           <TabsTrigger value="staff" className="gap-1.5" data-testid="tab-staff-roles">
-            <Users className="h-3.5 w-3.5" /> Staff &amp; Roles
-          </TabsTrigger>
-          <TabsTrigger value="cleaner-logins" className="gap-1.5" data-testid="tab-cleaner-logins">
-            <KeyRound className="h-3.5 w-3.5" /> Cleaner Logins
+            <Users className="h-3.5 w-3.5" /> Staff &amp; Logins
           </TabsTrigger>
           <TabsTrigger value="notifications" className="gap-1.5" data-testid="tab-notifications">
             <Bell className="h-3.5 w-3.5" /> Notifications
@@ -264,52 +260,13 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
 
-        {/* Staff & Roles */}
         <TabsContent value="staff" className="mt-4">
-          <Card>
-            <CardHeader className="pb-3 flex-row items-center justify-between">
-              <CardTitle className="text-base">Staff &amp; Roles</CardTitle>
-              <Button size="sm" className="gap-1.5" onClick={() => { setEditingStaff(null); setStaffDialogOpen(true); }} data-testid="button-new-staff">
-                <Plus className="h-3.5 w-3.5" /> New Staff Member
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {staffLoading ? (
-                <Skeleton className="h-40 w-full" />
-              ) : staffList.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-6 text-center" data-testid="empty-staff-list">No staff members yet.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {staffList.map((s) => (
-                    <li key={s.id} className="flex items-center justify-between gap-3 rounded-md border p-3" data-testid={`row-staff-${s.id}`}>
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: s.colorTag }} data-testid={`swatch-staff-${s.id}`} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <p className="font-medium text-sm truncate max-w-full">{s.name}</p>
-                            <Badge variant="outline" className="text-[10px] shrink-0">{ROLE_LABEL[s.role]}</Badge>
-                            {!s.active && <Badge variant="outline" className="text-[10px] text-muted-foreground shrink-0">Inactive</Badge>}
-                          </div>
-                          <p className="text-xs text-muted-foreground truncate">{s.email} &middot; {s.phone}</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-1 shrink-0">
-                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditingStaff(s); setStaffDialogOpen(true); }} data-testid={`button-edit-staff-${s.id}`}>
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => deleteStaff.mutate(s.id)} data-testid={`button-delete-staff-${s.id}`}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+          <StaffAndLogins staffList={staffList} loading={staffLoading}
+            onNew={() => { setEditingStaff(null); setStaffDialogOpen(true); }}
+            onEdit={(s) => { setEditingStaff(s); setStaffDialogOpen(true); }}
+            onDelete={(s) => deleteStaff.mutate(s.id)} />
         </TabsContent>
 
-        <TabsContent value="cleaner-logins" className="mt-4"><CleanerLogins /></TabsContent>
         <TabsContent value="deep-cleaning" className="mt-4"><DeepCleaningSettings /></TabsContent>
         <TabsContent value="backup" className="mt-4"><FullBackup /></TabsContent>
 
