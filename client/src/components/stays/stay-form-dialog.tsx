@@ -11,7 +11,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  Form, FormControl, FormField, FormItem, FormLabel, FormMessage,
+  Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,6 +49,7 @@ const formSchema = z.object({
   platform: z.enum(PLATFORMS),
   checkInDate: z.string().min(1, "Check-in date is required"),
   checkOutDate: z.string().min(1, "Check-out date is required"),
+  checkOutTime: z.string().optional(),
   status: z.enum(["confirmed", "tentative", "canceled"]),
   notes: z.string().nullable().optional(),
 }).refine((v) => v.checkOutDate > v.checkInDate, {
@@ -68,6 +69,7 @@ function defaults(initialDate?: string, initialPropertyId?: number): FormValues 
     platform: "airbnb",
     checkInDate: checkIn,
     checkOutDate: addDaysISO(checkIn, 3),
+    checkOutTime: "",
     status: "confirmed",
     notes: "",
   };
@@ -111,6 +113,7 @@ export function StayFormDialog({
         platform: editStay.platform as any,
         checkInDate: editStay.checkInDate,
         checkOutDate: editStay.checkOutDate,
+        checkOutTime: editStay.checkOutTime ?? "",
         status: editStay.status as any,
         notes: editStay.notes ?? "",
       });
@@ -129,6 +132,7 @@ export function StayFormDialog({
         platform: values.platform,
         checkInDate: values.checkInDate,
         checkOutDate: values.checkOutDate,
+        checkOutTime: values.checkOutTime || null,
         status: values.status,
         notes: values.notes || null,
       };
@@ -288,6 +292,33 @@ export function StayFormDialog({
                   )}
                 />
               </div>
+
+              <FormField
+                control={form.control}
+                name="checkOutTime"
+                render={({ field }) => {
+                  const usual = properties.find((p) => p.id === Number(form.watch("propertyId")))?.checkOutTime;
+                  return (
+                    <FormItem>
+                      <FormLabel>Early or late check-out</FormLabel>
+                      <div className="flex items-center gap-2">
+                        <FormControl>
+                          <Input type="time" className="w-36" {...field} value={field.value ?? ""} data-testid="input-stay-checkout-time" />
+                        </FormControl>
+                        {field.value && (
+                          <Button type="button" variant="ghost" size="sm" onClick={() => field.onChange("")} data-testid="button-clear-checkout-time">
+                            Use usual time
+                          </Button>
+                        )}
+                      </div>
+                      <FormDescription>
+                        Leave blank for the house's usual check-out{usual ? ` (${usual})` : ""}. Set a time and the cleaning moves to start then.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField

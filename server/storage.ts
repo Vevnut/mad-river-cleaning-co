@@ -495,7 +495,7 @@ export class DatabaseStorage implements IStorage {
     return (await db.insert(appSettings).values({
       id: 1,
       businessName: "Mad River Cleaning Co.",
-      businessAddress: "Thornton, NH",
+      businessAddress: "White Mountains, NH",
       businessPhone: "(603) 707-9205",
       businessEmail: "madrivercleaningco@gmail.com",
       defaultTaxRate: 0.08,

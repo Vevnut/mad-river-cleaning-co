@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 23;
+export const LATEST_MIGRATION = 24;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -176,6 +176,8 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
     ALTER TABLE job_photos DROP CONSTRAINT IF EXISTS job_photos_section_check;
     ALTER TABLE job_photos ADD CONSTRAINT job_photos_section_check CHECK (section IN ('damage','final_walkthrough','request') AND (section = 'request') = (request_id IS NOT NULL));
   ` },
+  // An early or late checkout for one stay; its cleaning job starts then instead of the house's usual time.
+  { version: 24, sql: `ALTER TABLE stays ADD COLUMN check_out_time text;` },
 ];
 
 // Any number for the advisory lock, as long as it's always the same one.

@@ -456,7 +456,7 @@ export default function StaysPage() {
                             className={`absolute flex items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-medium leading-none hover-elevate hover:z-30 shadow-sm ${PLATFORM_STYLES[platform]} ${stay.status === "tentative" ? "border-dashed opacity-80" : ""} ${conflict ? "ring-2 ring-destructive z-20" : "z-10"} ${clippedLeft ? "rounded-l-none border-l-0" : "rounded-l-full"} ${clippedRight ? "rounded-r-none border-r-0" : "rounded-r-full"}`}
                             style={{ position: "absolute", left, width: right - left, top: barTop, height: BAR_PX }}
                             data-testid={`bar-stay-${stay.id}`}
-                            title={`${stay.guestName} \u2022 ${formatDateRange(stay.checkInDate, stay.checkOutDate)} \u2022 ${nights} night${nights === 1 ? "" : "s"} \u2022 ${PLATFORM_LABELS[platform]}${conflict ? " \u2022 DOUBLE-BOOKED" : ""}`}
+                            title={`${stay.guestName} \u2022 ${formatDateRange(stay.checkInDate, stay.checkOutDate)}${stay.checkOutTime ? ` (out ${stay.checkOutTime})` : ""} \u2022 ${nights} night${nights === 1 ? "" : "s"} \u2022 ${PLATFORM_LABELS[platform]}${conflict ? " \u2022 DOUBLE-BOOKED" : ""}`}
                           >
                             {conflict ? <AlertTriangle className="h-3 w-3 shrink-0 text-destructive" aria-hidden /> : <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PLATFORM_DOT[platform]}`} aria-hidden />}
                             <span className="truncate">{stay.guestName}</span>
@@ -466,7 +466,7 @@ export default function StaysPage() {
                           <PopoverContent className="w-72 space-y-3 p-3 text-sm" align="start" data-testid={`popover-stay-${stay.id}`}>
                             <div>
                               <p className="font-semibold">{stay.guestName}</p>
-                              <p className="text-xs text-muted-foreground">{formatDateRange(stay.checkInDate, stay.checkOutDate)} · {nights} night{nights === 1 ? "" : "s"} · {PLATFORM_LABELS[platform]}{stay.status === "tentative" ? " · Tentative" : ""}</p>
+                              <p className="text-xs text-muted-foreground">{formatDateRange(stay.checkInDate, stay.checkOutDate)}{stay.checkOutTime ? ` · Out ${stay.checkOutTime}` : ""} · {nights} night{nights === 1 ? "" : "s"} · {PLATFORM_LABELS[platform]}{stay.status === "tentative" ? " · Tentative" : ""}</p>
                               {conflict && <p className="mt-1 text-xs font-medium text-destructive">Double-booked with another stay</p>}
                             </div>
                             {job ? <div className="rounded-md border bg-muted/40 p-2">

@@ -43,12 +43,15 @@ export async function applyChecklist(jobId: number, opts: { replace?: boolean } 
 /** The job a stay created, if any. */
 export const jobForStay = (stayId: number) => db.get("SELECT * FROM jobs WHERE stay_id=?", stayId);
 
+// Cleaning starts at the stay's early/late checkout if set, else the property's check-out time when it's a plain "10:00"-style time.
+const cleaningTime = (stay: any, p: any) => stay.check_out_time
+  || (/^\d{1,2}:\d{2}$/.test(String(p?.check_out_time || "").trim()) ? String(p.check_out_time).trim() : "10:00");
+
 async function createJobForStay(stay: any) {
   const p = await db.get("SELECT customer_id, check_out_time, standard_departure_rate FROM properties WHERE id=?", stay.property_id);
   if (!p) return null;
   const t = await turnoverTemplate();
-  // Cleaning starts at the property's check-out time when it's a plain "10:00"-style time.
-  const time = /^\d{1,2}:\d{2}$/.test(String(p.check_out_time || "").trim()) ? String(p.check_out_time).trim() : "10:00";
+  const time = cleaningTime(stay, p);
   const row = await db.get(`INSERT INTO jobs (property_id,customer_id,job_template_id,job_type,scheduled_date,scheduled_time,duration_minutes,status,price,rate_type,stay_id)
     VALUES (?,?,?,'turnover',?,?,?,'scheduled',?,'standard',?) ON CONFLICT (stay_id) WHERE stay_id IS NOT NULL DO NOTHING RETURNING id`,
     stay.property_id, p.customer_id, t?.id ?? null, stay.check_out_date, time, Number(t?.default_duration_minutes) || 180, Number(p.standard_departure_rate) || 0, stay.id);
@@ -60,7 +63,7 @@ async function createJobForStay(stay: any) {
  * Bring a stay's job in line with the stay. Call after creating or editing a stay; pass the
  * stay as it was before an edit so a job date changed by hand isn't overwritten needlessly.
  */
-export async function syncStayJob(stayId: number, before?: { checkOutDate?: string; propertyId?: number }) {
+export async function syncStayJob(stayId: number, before?: { checkOutDate?: string; checkOutTime?: string | null; propertyId?: number }) {
   const stay = await db.get("SELECT * FROM stays WHERE id=?", stayId);
   if (!stay) return;
   const job = await jobForStay(stayId);
@@ -76,6 +79,11 @@ export async function syncStayJob(stayId: number, before?: { checkOutDate?: stri
   const sets: string[] = [], args: any[] = [];
   if (job.status === "canceled") sets.push("status='scheduled'");
   if (moved && job.scheduled_date !== stay.check_out_date) { sets.push("scheduled_date=?"); args.push(stay.check_out_date); }
+  // Early/late checkout added, changed or cleared: the cleaning moves to match.
+  if (before && (before.checkOutTime ?? null) !== (stay.check_out_time ?? null)) {
+    const time = cleaningTime(stay, await db.get("SELECT check_out_time FROM properties WHERE id=?", stay.property_id));
+    if (job.scheduled_time !== time) { sets.push("scheduled_time=?"); args.push(time); }
+  }
   if (rehoused && Number(job.property_id) !== Number(stay.property_id)) {
     const p = await db.get("SELECT customer_id FROM properties WHERE id=?", stay.property_id);
     sets.push("property_id=?", "customer_id=?"); args.push(stay.property_id, p!.customer_id);

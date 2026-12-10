@@ -25,7 +25,7 @@ function isoDate(d: Date) {
 }
 function startOfWeek(d: Date) {
   const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day; // Monday start
+  const diff = -day; // Sunday start
   const m = new Date(d);
   m.setDate(d.getDate() + diff);
   m.setHours(0, 0, 0, 0);
@@ -39,8 +39,8 @@ function addDays(d: Date, n: number) {
   r.setDate(r.getDate() + n);
   return r;
 }
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTH_DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; // the month grid starts on Monday
+const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_DAY_LABELS = DAY_LABELS; // the month grid starts on Sunday too
 
 export default function SchedulingPage() {
   const [view, setView] = useState<ViewMode>("week");
@@ -87,7 +87,7 @@ export default function SchedulingPage() {
     if (view === "day") return [isoDate(anchor), isoDate(anchor)];
     if (view === "week") { const s = startOfWeek(anchor); return [isoDate(s), isoDate(addDays(s, 6))]; }
     const m = startOfMonth(anchor);
-    const g = new Date(m.getFullYear(), m.getMonth(), 1 - ((m.getDay() + 6) % 7));
+    const g = new Date(m.getFullYear(), m.getMonth(), 1 - m.getDay());
     return [isoDate(g), isoDate(addDays(g, 41))];
   }, [view, anchor]);
   const { data: googleSources = [] } = useQuery<{ id: number }[]>({ queryKey: ["/api/calendar/sources"] });
@@ -418,7 +418,7 @@ function MonthView({
   onOpenJob: (id: number) => void;
 }) {
   const gridStart = startOfWeek(monthStart) < monthStart
-    ? new Date(monthStart.getFullYear(), monthStart.getMonth(), 1 - ((monthStart.getDay() + 6) % 7))
+    ? new Date(monthStart.getFullYear(), monthStart.getMonth(), 1 - monthStart.getDay())
     : monthStart;
   const weeks = Array.from({ length: 6 }, (_, w) =>
     Array.from({ length: 7 }, (_, d) => addDays(gridStart, w * 7 + d))

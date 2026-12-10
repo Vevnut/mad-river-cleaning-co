@@ -71,6 +71,17 @@ try {
 
   await call(owner, "PATCH", `/api/stays/${stay.body.id}`, { checkOutDate: day(7) });
   check("moving the check-out moves the job", (await jobOf(stay.body.id))!.scheduled_date === day(7));
+  const usualTime = (await jobOf(stay.body.id))!.scheduled_time;
+  check("a bad check-out time is refused", (await call(owner, "PATCH", `/api/stays/${stay.body.id}`, { checkOutTime: "noon" })).status === 400);
+  await call(owner, "PATCH", `/api/stays/${stay.body.id}`, { checkOutTime: "13:30" });
+  check("a late check-out moves the cleaning later", (await jobOf(stay.body.id))!.scheduled_time === "13:30");
+  await call(owner, "PATCH", `/api/stays/${stay.body.id}`, { checkOutTime: "08:00" });
+  check("an early check-out moves it earlier", (await jobOf(stay.body.id))!.scheduled_time === "08:00");
+  await call(owner, "PATCH", `/api/stays/${stay.body.id}`, { checkOutTime: null });
+  check("clearing it goes back to the house's usual time", (await jobOf(stay.body.id))!.scheduled_time === usualTime);
+  const lateNew = await call(owner, "POST", "/api/stays", { propertyId: p.id, guestName: "Late Guest", checkInDate: day(20), checkOutDate: day(22), checkOutTime: "12:00" });
+  check("a new stay with a late check-out gets its cleaning at that time", (await jobOf(lateNew.body.id))!.scheduled_time === "12:00");
+  await call(owner, "DELETE", `/api/stays/${lateNew.body.id}`);
   await call(owner, "PATCH", `/api/jobs/${j.id}`, { scheduledDate: day(8) });
   await call(owner, "PATCH", `/api/stays/${stay.body.id}`, { guestName: "Renamed Guest" });
   check("other stay edits leave a hand-picked job date alone", (await jobOf(stay.body.id))!.scheduled_date === day(8));

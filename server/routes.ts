@@ -490,7 +490,7 @@ export async function registerRoutes(
     const before = await storage.getStay(Number(req.params.id));
     const stay = await storage.updateStay(Number(req.params.id), parsed.data as Partial<InsertStay>);
     if (!stay) return res.status(404).json({ message: "Stay not found" });
-    await syncStayJob(stay.id, before && { checkOutDate: before.checkOutDate, propertyId: before.propertyId });
+    await syncStayJob(stay.id, before && { checkOutDate: before.checkOutDate, checkOutTime: before.checkOutTime, propertyId: before.propertyId });
     res.json(stay);
   });
 

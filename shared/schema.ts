@@ -302,12 +302,15 @@ export const stays = pgTable("stays", {
   }).notNull().default("airbnb"),
   checkInDate: text("check_in_date").notNull(),
   checkOutDate: text("check_out_date").notNull(),
+  checkOutTime: text("check_out_time"), // early/late checkout; null = the property's usual time
   status: text("status", { enum: ["confirmed", "tentative", "canceled"] }).notNull().default("confirmed"),
   notes: text("notes"),
   createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
 });
 
-export const insertStaySchema = createInsertSchema(stays).omit({ id: true, createdAt: true });
+export const insertStaySchema = createInsertSchema(stays).omit({ id: true, createdAt: true }).extend({
+  checkOutTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 11:00.").nullable().optional(),
+});
 export type InsertStay = typeof stays.$inferInsert;
 export type Stay = typeof stays.$inferSelect;
 
