@@ -201,6 +201,10 @@ try {
   await check("a login linked to both records sees jobs from either, and nobody else's", both.includes(benJob) && both.includes(benStaffJob)
     && !both.includes(annJob) && !both.includes(otherJob));
   await check("pay still shows only on their subcontractor job", (await call(benT, "GET", "/api/cleaner/jobs")).body.jobs.every((j: any) => (j.id === benJob) === (j.pay != null)));
+  const bothOff = await call(benT, "POST", "/api/cleaner/time-off", { startDate: day(30), endDate: day(31), note: "Trip" });
+  await check("a login linked to both records can add time off, and sees it", bothOff.status === 201
+    && (await call(benT, "GET", "/api/cleaner/time-off")).body.some((t: any) => t.id === bothOff.body.id));
+  await db.run("DELETE FROM time_off WHERE id=?", bothOff.body.id);
   (await db.run("UPDATE auth_users SET staff_id=NULL WHERE email=?", "ben@example.test"));
 
   // ---- Staying signed in ----

@@ -51,7 +51,8 @@ export function registerCleanerTimeOff(app: Express) {
     if (Number((await db.get(`SELECT count(*) n FROM time_off WHERE ${col} AND end_date>=?`, id, today()))!.n) >= 30)
       fail(400, "You already have a lot of time off listed. Remove some or talk to the office.");
     const newId = await db.insertId("INSERT INTO time_off (staff_id,subcontractor_id,start_date,end_date,note,created_at,created_by) VALUES (?,?,?,?,?,?,?)",
-      m.staffId, m.subcontractorId, d.startDate, d.endDate, d.note, new Date().toISOString(), m.email);
+      // A login linked to both a staff and a subcontractor record files under staff, matching mine(); the table allows only one.
+      m.staffId, m.staffId ? null : m.subcontractorId, d.startDate, d.endDate, d.note, new Date().toISOString(), m.email);
     res.status(201).json({ ...row(await db.get("SELECT * FROM time_off WHERE id=?", newId)), jobs: await jobsDuring(m, d.startDate, d.endDate) });
   });
 
