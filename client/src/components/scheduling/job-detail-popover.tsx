@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useJobCrew } from "@/lib/job-crew";
-import { Link } from "wouter";
-import { Play, CheckCircle2, Ban, ExternalLink, Clock, User, Home } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { Play, CheckCircle2, Ban, ExternalLink, Clock, User, Home, Receipt, Check, ListChecks } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -9,9 +9,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
-import type { Job, Property, Staff } from "@shared/schema";
+import type { Job, Property, ServiceChecklist } from "@shared/schema";
 import { formatMoney, formatDate } from "@/lib/format";
 import { DeleteJobButton } from "@/components/jobs/delete-job-button";
+import { grade, tickedLine, timingLine } from "@/components/jobs/job-progress";
 
 export function JobDetailPopover({
   jobId,
@@ -23,6 +24,7 @@ export function JobDetailPopover({
   onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const { data: job } = useQuery<Job>({
     queryKey: ["/api/jobs", jobId],
@@ -40,8 +42,9 @@ export function JobDetailPopover({
     },
     enabled: !!job,
   });
-  const { data: staffList = [] } = useQuery<Staff[]>({ queryKey: ["/api/staff"], enabled: open });
-  const assignedStaff = staffList.find((s) => s.id === job?.assignedStaffId);
+  const { data: checklist = [] } = useQuery<ServiceChecklist[]>({ queryKey: ["/api/jobs", jobId, "checklist"], enabled: open && !!jobId });
+  const done = checklist.filter((c) => c.isCompleted).length;
+  const result = grade(checklist);
   const { crewName } = useJobCrew();
 
   const statusMutation = useMutation({
@@ -88,6 +91,22 @@ export function JobDetailPopover({
           )}
           <p className="capitalize text-muted-foreground">Type: {job.jobType.replace("_", " ")}</p>
           <p className="tabular-nums font-medium">{formatMoney(job.price)}</p>
+          {timingLine(job) && <p className="tabular-nums" data-testid="text-popover-timing">{timingLine(job)}</p>}
+          {checklist.length > 0 && (
+            <div className="space-y-1 rounded-md border p-2" data-testid="popover-checklist">
+              <p className="flex items-center gap-1.5 text-xs font-medium"><ListChecks className="h-3.5 w-3.5" />Checklist {done}/{checklist.length}{result ? ` · inspection ${result.percent}%` : ""}</p>
+              <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs">
+                {checklist.map((c) => (
+                  <li key={c.id} className="flex items-baseline gap-1.5">
+                    <Check className={`h-3 w-3 shrink-0 ${c.isCompleted ? "text-status-completed" : "invisible"}`} />
+                    <span className={`flex-1 ${c.isCompleted ? "line-through text-muted-foreground" : ""}`}>{c.label}</span>
+                    {c.completedAt && <span className="shrink-0 text-muted-foreground">{tickedLine(c)}</span>}
+                    {c.inspectionPassed === 0 && <span className="shrink-0 font-medium text-status-overdue">Failed</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {job.internalNotes && (
             <p className="rounded-md bg-muted p-2 text-xs" data-testid="text-popover-internal-notes">
               <span className="font-medium">Internal: </span>{job.internalNotes}
@@ -131,6 +150,11 @@ export function JobDetailPopover({
                 data-testid="button-quick-cancel-job"
               >
                 <Ban className="h-3.5 w-3.5" /> Cancel
+              </Button>
+            )}
+            {job.status === "completed" && (
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigate(`/invoices/new?jobId=${job.id}`)} data-testid="button-popover-generate-invoice">
+                <Receipt className="h-3.5 w-3.5" /> Generate Invoice
               </Button>
             )}
             {job.status === "canceled" && <DeleteJobButton jobId={job.id} onDeleted={() => onOpenChange(false)} />}

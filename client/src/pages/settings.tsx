@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
-import { JobTemplateDialog } from "@/components/settings/job-template-dialog";
+import { JobTemplateDialog, type TemplatePreset } from "@/components/settings/job-template-dialog";
+import { STANDARD_DEPARTURE_CLEAN } from "@shared/checklist";
 import { StaffDialog } from "@/components/settings/staff-dialog";
 import { StaffAndLogins } from "@/components/settings/cleaner-logins";
 import { FullBackup } from "@/components/settings/full-backup";
@@ -44,6 +45,7 @@ export default function SettingsPage() {
   const [notifyInvoiceOverdue, setNotifyInvoiceOverdue] = useState(true);
   const [notifyPaymentReceived, setNotifyPaymentReceived] = useState(true);
   const [notifyDailyDigest, setNotifyDailyDigest] = useState(false);
+  const [notifyJobCompleted, setNotifyJobCompleted] = useState(true);
 
   useEffect(() => {
     if (settings) {
@@ -58,6 +60,7 @@ export default function SettingsPage() {
       setNotifyInvoiceOverdue(settings.notifyInvoiceOverdue);
       setNotifyPaymentReceived(settings.notifyPaymentReceived);
       setNotifyDailyDigest(settings.notifyDailyDigest);
+      setNotifyJobCompleted(settings.notifyJobCompleted);
     }
   }, [settings]);
 
@@ -88,6 +91,7 @@ export default function SettingsPage() {
 
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<JobTemplate | null>(null);
+  const [templatePreset, setTemplatePreset] = useState<TemplatePreset | null>(null);
   const [staffDialogOpen, setStaffDialogOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
 
@@ -222,9 +226,17 @@ export default function SettingsPage() {
           <Card>
             <CardHeader className="pb-3 flex-row items-center justify-between">
               <CardTitle className="text-base">Job Type Templates</CardTitle>
-              <Button size="sm" className="gap-1.5" onClick={() => { setEditingTemplate(null); setTemplateDialogOpen(true); }} data-testid="button-new-job-template">
+              <div className="flex flex-wrap justify-end gap-2">
+              {!templates.some((t) => t.name.trim().toLowerCase() === "standard departure clean") && (
+                <Button size="sm" variant="outline" className="gap-1.5" data-testid="button-standard-departure-template"
+                  onClick={() => { setEditingTemplate(null); setTemplatePreset({ name: "Standard Departure Clean", jobType: "turnover", checklist: STANDARD_DEPARTURE_CLEAN }); setTemplateDialogOpen(true); }}>
+                  <Plus className="h-3.5 w-3.5" /> Standard Departure Clean
+                </Button>
+              )}
+              <Button size="sm" className="gap-1.5" onClick={() => { setEditingTemplate(null); setTemplatePreset(null); setTemplateDialogOpen(true); }} data-testid="button-new-job-template">
                 <Plus className="h-3.5 w-3.5" /> New Template
               </Button>
+              </div>
             </CardHeader>
             <CardContent>
               {templatesLoading ? (
@@ -245,7 +257,7 @@ export default function SettingsPage() {
                         </p>
                       </div>
                       <div className="flex gap-1 shrink-0">
-                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditingTemplate(t); setTemplateDialogOpen(true); }} data-testid={`button-edit-template-${t.id}`}>
+                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditingTemplate(t); setTemplatePreset(null); setTemplateDialogOpen(true); }} data-testid={`button-edit-template-${t.id}`}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => deleteTemplate.mutate(t.id)} data-testid={`button-delete-template-${t.id}`}>
@@ -275,9 +287,16 @@ export default function SettingsPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Notifications</CardTitle>
-              <p className="text-xs text-muted-foreground">Static preview for now — automated delivery ships in a later phase (see ROADMAP.md).</p>
+              <p className="text-xs text-muted-foreground">"Job completed" emails now. The others are a preview and don't send anything yet.</p>
             </CardHeader>
             <CardContent className="space-y-4 max-w-lg">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Job completed</p>
+                  <p className="text-xs text-muted-foreground">Email {settings?.businessEmail || "the business email (set it under Business)"} when a cleaner marks a job complete in the cleaner app.</p>
+                </div>
+                <Switch checked={notifyJobCompleted} onCheckedChange={(v) => { setNotifyJobCompleted(v); saveSettings.mutate({ notifyJobCompleted: v }); }} data-testid="switch-notify-job-completed" />
+              </div>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">Job reminders</p>
@@ -311,7 +330,7 @@ export default function SettingsPage() {
         </TabsContent>
       </Tabs>
 
-      <JobTemplateDialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen} template={editingTemplate} />
+      <JobTemplateDialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen} template={editingTemplate} preset={templatePreset} />
       <StaffDialog open={staffDialogOpen} onOpenChange={setStaffDialogOpen} staffMember={editingStaff} />
     </div>
   );

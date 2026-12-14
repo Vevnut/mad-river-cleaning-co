@@ -5,9 +5,10 @@ import { credentials, createAccount, setPassword, endSessions } from "./auth";
 import { subcontractorPay } from "./subcontractors";
 import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto, listPhotoRequests, openPhotoRequests } from "./job-photos";
 import { parseHouseCodes } from "@shared/house-codes";
-import { tasksFor } from "./upkeep";
+import { mirrorUpkeep, tasksFor } from "./upkeep";
 import { supplyRow, SUPPLY_SELECT, setSupplyLevel, levelSchema } from "./supplies";
 import { registerCleanerTimeOff } from "./time-off";
+import { emailJobCompleted } from "./job-done-email";
 
 /**
  * Cleaner logins. A cleaner account is linked to one staff member or one
@@ -95,7 +96,7 @@ async function detail(r: any, m: Me) {
     property: {
       ...summary(r, m).property,
       unitType: p.unit_type, bedrooms: p.bedrooms, fullBathrooms: p.full_bathrooms, halfBathrooms: p.half_bathrooms, bathrooms: p.bathrooms,
-      maxOccupancy: p.max_occupancy, houseCodes: parseHouseCodes(p.house_codes), listingUrl: p.listing_url || null,
+      maxOccupancy: p.max_occupancy, houseCodes: parseHouseCodes(p.house_codes), listingUrl: /^https:\/\/\S+$/.test(p.listing_url ?? "") ? p.listing_url : null,
       beds: { king: p.bed_king, queen: p.bed_queen, full: p.bed_full, twin: p.bed_twin, bunk: p.bed_bunk, sofa: p.bed_sofa },
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
       wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
@@ -231,8 +232,8 @@ export function registerCleaner(app: Express) {
         fail(400, task === "hot_tub_drain" ? "This property isn't set up with a hot tub. Contact the office." : "That task isn't on this property's list. Contact the office.");
       await db.tx(async () => {
         if (!(await db.get("SELECT 1 FROM upkeep_log WHERE job_id=? AND task=?", r.id, task)))
-          await db.run("INSERT INTO upkeep_log (property_id,job_id,task,done_on,note,created_at,created_by) VALUES (?,?,?,?,?,?,?)",
-            r.property_id, r.id, task, doneDay(r), "", new Date().toISOString(), m.email);
+          await mirrorUpkeep(await db.insertId("INSERT INTO upkeep_log (property_id,job_id,task,done_on,note,created_at,created_by) VALUES (?,?,?,?,?,?,?)",
+            r.property_id, r.id, task, doneDay(r), "", new Date().toISOString(), m.email));
       });
     } else {
       const own = await db.run("DELETE FROM upkeep_log WHERE job_id=? AND task=? AND created_by=?", r.id, task, m.email);
@@ -295,8 +296,10 @@ export function registerCleaner(app: Express) {
     if (asked.length)
       fail(409, `Add the photo${asked.length === 1 ? "" : "s"} the office asked for: ${asked.slice(0, 5).map(a => a.note).join("; ")}${asked.length > 5 ? ` and ${asked.length - 5} more` : ""}.`);
     // Completing never invoices: billing stays with the office.
-    if (r.status !== "completed")
-      await db.run("UPDATE jobs SET status='completed', completed_at=? WHERE id=?", new Date().toISOString(), r.id);
+    // Only the request that actually completes it emails the office (no double email on a double tap).
+    const now = new Date().toISOString();
+    const changed = r.status !== "completed" && (await db.run("UPDATE jobs SET status='completed', completed_at=? WHERE id=? AND status<>'completed'", now, r.id)).changes > 0;
+    if (changed) await emailJobCompleted(r.id, m.name);
     res.json(await detail(await myJob(m, r.id), m));
   });
 

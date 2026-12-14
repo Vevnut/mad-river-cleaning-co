@@ -37,6 +37,25 @@ export async function tasksFor(propertyId: number): Promise<UpkeepTask[]> {
   return rows.map(taskRow);
 }
 
+const sameName = (a: string) => a.trim().toLowerCase();
+
+/**
+ * Listings that are the same house (same link group, e.g. 151 Pinnacle half and full) share
+ * deep cleaning: an entry at one is copied to the others whose list has a task with the same
+ * name. Copies point at the original (mirror_of), so removing the original removes them too.
+ */
+export async function mirrorUpkeep(logId: number) {
+  const e = await db.get(`SELECT l.*, p.link_group, p.name property_name, t.label FROM upkeep_log l JOIN properties p ON p.id=l.property_id
+    LEFT JOIN upkeep_tasks t ON t.key=l.task WHERE l.id=?`, logId);
+  if (!e?.link_group?.trim() || e.mirror_of || !e.label) return;
+  const others = await db.all("SELECT id FROM properties WHERE lower(trim(link_group))=? AND id<>?", sameName(e.link_group), e.property_id);
+  for (const o of others) {
+    const task = (await tasksFor(Number(o.id))).find(t => sameName(t.label) === sameName(e.label));
+    if (task) await db.run("INSERT INTO upkeep_log (property_id,task,done_on,note,created_at,created_by,mirror_of) VALUES (?,?,?,?,?,?,?)",
+      o.id, task.key, e.done_on, `Done at ${e.property_name}${e.note ? `: ${e.note}` : ""}`.slice(0, 300), e.created_at, e.created_by, e.id);
+  }
+}
+
 /** Every task's name, hidden ones included, so old log entries still read properly. */
 export async function taskLabels(): Promise<Record<string, string>> {
   return Object.fromEntries((await db.all("SELECT key, label FROM upkeep_tasks")).map(r => [r.key, r.label]));
@@ -102,7 +121,7 @@ export function registerUpkeep(app: Express) {
     const now = new Date().toISOString();
     await db.tx(async () => {
       for (const task of Array.from(new Set(tasks)))
-        await db.run("INSERT INTO upkeep_log (property_id,task,done_on,note,created_at,created_by) VALUES (?,?,?,?,?,?)", p.id, task, doneOn, note, now, actor(res));
+        await mirrorUpkeep(await db.insertId("INSERT INTO upkeep_log (property_id,task,done_on,note,created_at,created_by) VALUES (?,?,?,?,?,?)", p.id, task, doneOn, note, now, actor(res)));
     });
     res.status(201).json({ ok: true });
   });

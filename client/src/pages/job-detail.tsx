@@ -3,7 +3,7 @@ import { useParams, Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, Home, Building2, Clock, User, DollarSign, Plus, X,
-  CheckCircle2, Play, Ban, ListChecks, Receipt, Sparkles, Package,
+  CheckCircle2, Play, Ban, ListChecks, Receipt, Package,
 } from "lucide-react";
 import type { Job, Property, Customer, Staff, JobTemplate, ServiceChecklist } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -27,6 +27,7 @@ import { JobSubcontractor } from "@/components/jobs/job-subcontractor";
 import { CleanerActivity, isOff, useTimeOff } from "@/components/jobs/cleaner-activity";
 import { groupByRoom } from "@shared/checklist";
 import { DeleteJobButton } from "@/components/jobs/delete-job-button";
+import { grade, tickedLine, timingLine } from "@/components/jobs/job-progress";
 
 const STATUS_ORDER: Job["status"][] = ["scheduled", "in_progress", "completed", "invoiced"];
 const STATUS_LABELS: Record<Job["status"], string> = {
@@ -82,7 +83,6 @@ export default function JobDetailPage() {
   const [durationMinutes, setDurationMinutes] = useState(0);
   const [assignedStaffId, setAssignedStaffId] = useState<string>("none");
   const { data: timeOff = [] } = useTimeOff();
-  const [supplies, setSupplies] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
   const [cleanerNotes, setCleanerNotes] = useState("");
@@ -138,6 +138,13 @@ export default function JobDetailPage() {
       return res.json();
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "checklist"] }),
+  });
+
+  // Inspection: 1 passed, 0 failed, null clears it.
+  const inspect = useMutation({
+    mutationFn: async ({ id, inspectionPassed }: { id: number; inspectionPassed: number | null }) => (await apiRequest("PATCH", `/api/checklist-items/${id}`, { inspectionPassed })).json(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "checklist"] }),
+    onError: (e: Error) => toast({ title: "Couldn't save the inspection", description: e.message, variant: "destructive" }),
   });
 
   // Required items must be ticked before the cleaner can mark the job complete.
@@ -366,6 +373,18 @@ export default function JobDetailPage() {
               </Select>
               {assignedStaffId !== "none" && isOff(timeOff, scheduledDate, { staffId: Number(assignedStaffId) }) && <p className="mt-1 text-xs text-status-partial" data-testid="text-staff-off">Marked this day off in the cleaner app.</p>}
             </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground block mb-1">Inspector <span className="font-normal">(saves when you pick)</span></label>
+              <Select value={job.inspectorStaffId ? String(job.inspectorStaffId) : "none"} onValueChange={(v) => updateJob.mutate({ inspectorStaffId: v === "none" ? null : Number(v) })}>
+                <SelectTrigger data-testid="select-detail-inspector"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No inspector</SelectItem>
+                  {[...staffList].sort((a, b) => Number(b.role === "inspector") - Number(a.role === "inspector")).map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>{s.name}{s.role === "inspector" ? " (inspector)" : ""}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button size="sm" onClick={handleSaveSchedule} disabled={updateJob.isPending} data-testid="button-save-schedule">
               Save Changes
             </Button>
@@ -383,6 +402,8 @@ export default function JobDetailPage() {
                 {completedCount}/{checklist.length}
               </span>
             </CardTitle>
+            {timingLine(job) && <p className="text-xs text-muted-foreground" data-testid="text-job-timing">{timingLine(job)}</p>}
+            {grade(checklist) && <p className="text-xs font-medium" data-testid="text-inspection-grade">Inspection: {grade(checklist)!.percent}% passed ({grade(checklist)!.passed} of {grade(checklist)!.inspected}) · the cleaner sees this grade</p>}
           </CardHeader>
           <CardContent className="space-y-2">
             {checklist.length === 0 ? (
@@ -400,8 +421,18 @@ export default function JobDetailPage() {
                       onCheckedChange={(checked) => toggleChecklistItem.mutate({ id: item.id, isCompleted: !!checked })}
                       data-testid={`checkbox-checklist-${item.id}`}
                     />
-                    <span className={`flex-1 text-sm ${item.isCompleted ? "line-through text-muted-foreground" : ""}`}>
-                      {item.label}
+                    <span className="flex-1 text-sm">
+                      <span className={item.isCompleted ? "line-through text-muted-foreground" : ""}>{item.label}</span>
+                      {item.completedAt && <span className="ml-2 text-xs text-muted-foreground" data-testid={`text-ticked-${item.id}`}>{tickedLine(item)}</span>}
+                    </span>
+                    <span className="flex shrink-0 gap-0.5" role="group" aria-label={`Inspection for ${item.label}`}>
+                      {([[1, "Pass"], [0, "Fail"]] as const).map(([v, label]) => (
+                        <button key={v} type="button" aria-pressed={item.inspectionPassed === v} disabled={inspect.isPending}
+                          onClick={() => inspect.mutate({ id: item.id, inspectionPassed: item.inspectionPassed === v ? null : v })}
+                          className={`rounded px-1.5 py-0.5 text-xs ${item.inspectionPassed === v ? (v ? "bg-status-completed-bg font-medium text-status-completed" : "bg-status-overdue-bg font-medium text-status-overdue") : "text-muted-foreground/70 hover:text-foreground"}`}
+                          title={item.inspectionPassed === v ? "Click again to clear" : `Inspection: mark ${label.toLowerCase()}`}
+                          data-testid={`button-inspect-${label.toLowerCase()}-${item.id}`}>{label}</button>
+                      ))}
                     </span>
                     <button
                       onClick={() => setRequired.mutate({ id: item.id, required: !item.required })}
@@ -467,25 +498,6 @@ export default function JobDetailPage() {
         This is the turnover cleaning for a guest stay. It moves when the stay's check-out date changes. <Link href="/stays" className="text-primary hover:underline">See stays</Link>
       </p>}
 
-      {/* Supplies used */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-muted-foreground" /> Supplies Used
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Textarea
-            placeholder="e.g. 2x toilet paper, dish soap refill, extra towels..."
-            value={supplies}
-            onChange={(e) => setSupplies(e.target.value)}
-            rows={2}
-            className="text-sm"
-            data-testid="textarea-supplies-used"
-          />
-        </CardContent>
-      </Card>
-
       <CleanerActivity jobId={jobId} />
 
       <Card>
@@ -531,7 +543,7 @@ export default function JobDetailPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Customer-Visible Notes</CardTitle>
-            <p className="text-xs text-muted-foreground">Shown to the customer on invoices, and to the cleaner.</p>
+            <p className="text-xs text-muted-foreground">Shown to the customer on invoices. Cleaners don't see these; use Notes for the cleaner.</p>
           </CardHeader>
           <CardContent className="space-y-2">
             <Textarea
@@ -564,6 +576,7 @@ export default function JobDetailPage() {
         onSaveDamageNotes={(damageNotes) => updateJob.mutate({ damageNotes })}
         saving={updateJob.isPending}
         manageRequests
+        inspection
       />
     </div>
   );

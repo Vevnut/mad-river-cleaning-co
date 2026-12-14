@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, DoorOpen, ListChecks, Plus, Trash2, X } from "lucide-react";
 import type { JobTemplate } from "@shared/schema";
-import { groupByRoom } from "@shared/checklist";
+import { groupByRoom, templateChecklist } from "@shared/checklist";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -101,11 +101,22 @@ export function ChecklistCard({ propertyId }: { propertyId: number }) {
   const addTemplate = (id: string) => {
     const t = templates.find(t => String(t.id) === id);
     if (!t) return;
-    let labels: string[] = [];
-    try { labels = JSON.parse(t.defaultChecklist); } catch { /* bad template */ }
-    const have = new Set(items.map(i => i.label));
-    const fresh = labels.filter(l => !have.has(l)).map(label => ({ label, required: false, section: "" }));
-    if (fresh.length) addLoose(fresh);
+    const have = new Set(items.map(i => `${i.section}\n${i.label}`));
+    const fresh = templateChecklist(t.defaultChecklist).filter(x => !have.has(`${x.section}\n${x.label}`));
+    const loose = fresh.filter(x => !x.section).map(x => ({ ...x, required: false }));
+    if (loose.length) addLoose(loose);
+    // Template rooms join a room of the same name, or become new rooms.
+    const roomed = fresh.filter(x => x.section);
+    if (roomed.length) setRooms(list => {
+      let next = list;
+      for (const x of roomed) {
+        const it = { label: x.label, required: false, section: x.section };
+        next = next.some(r => !r.general && r.section.toLowerCase() === x.section.toLowerCase())
+          ? next.map(r => (!r.general && r.section.toLowerCase() === x.section.toLowerCase() ? { ...r, items: [...r.items, { ...it, section: r.section }] } : r))
+          : [...next, { key: nextKey++, general: false, section: x.section, items: [it] }];
+      }
+      return next;
+    });
   };
   const requiredCount = items.filter(i => i.required).length;
   const roomCount = named.length;

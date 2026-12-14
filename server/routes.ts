@@ -524,7 +524,15 @@ export async function registerRoutes(
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid checklist item data", errors: parsed.error.issues });
     }
-    const item = await storage.updateChecklistItem(Number(req.params.id), parsed.data as Partial<InsertServiceChecklist>);
+    // Who/when are stamped here, never taken from the form.
+    const { completedAt: _a, completedBy: _b, inspectedAt: _c, inspectedBy: _d, ...data } = parsed.data as Partial<InsertServiceChecklist>;
+    const now = new Date().toISOString(), who = res.locals.user?.email || "Office";
+    if (data.isCompleted !== undefined) Object.assign(data, { completedAt: data.isCompleted ? now : null, completedBy: data.isCompleted ? who : null });
+    if (data.inspectionPassed !== undefined) {
+      if (data.inspectionPassed !== null && data.inspectionPassed !== 0 && data.inspectionPassed !== 1) return res.status(400).json({ message: "Mark the item passed or failed." });
+      Object.assign(data, { inspectedAt: data.inspectionPassed === null ? null : now, inspectedBy: data.inspectionPassed === null ? null : who });
+    }
+    const item = await storage.updateChecklistItem(Number(req.params.id), data);
     if (!item) return res.status(404).json({ message: "Checklist item not found" });
     res.json(item);
   });

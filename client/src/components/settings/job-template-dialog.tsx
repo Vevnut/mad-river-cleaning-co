@@ -14,15 +14,21 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { X, Plus } from "lucide-react";
+import { groupByRoom, templateChecklist, type TemplateItem } from "@shared/checklist";
+
+/** A new template to start from (name, type, checklist); the office sets the price and saves. */
+export type TemplatePreset = { name: string; jobType: JobTemplate["jobType"]; checklist: TemplateItem[] };
 
 export function JobTemplateDialog({
   open,
   onOpenChange,
   template,
+  preset,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   template?: JobTemplate | null;
+  preset?: TemplatePreset | null;
 }) {
   const { toast } = useToast();
   const isEdit = !!template;
@@ -31,26 +37,29 @@ export function JobTemplateDialog({
   const [defaultDurationMinutes, setDefaultDurationMinutes] = useState(90);
   const [defaultPrice, setDefaultPrice] = useState(100);
   const [description, setDescription] = useState("");
-  const [checklist, setChecklist] = useState<string[]>([]);
+  const [checklist, setChecklist] = useState<TemplateItem[]>([]);
   const [newItem, setNewItem] = useState("");
+  const [newRoom, setNewRoom] = useState("");
+  const add = () => { if (newItem.trim()) { setChecklist([...checklist, { label: newItem.trim(), section: newRoom.trim() }]); setNewItem(""); } };
 
   useEffect(() => {
     if (open) {
-      setName(template?.name ?? "");
-      setJobType(template?.jobType ?? "turnover");
+      setName(template?.name ?? preset?.name ?? "");
+      setJobType(template?.jobType ?? preset?.jobType ?? "turnover");
       setDefaultDurationMinutes(template?.defaultDurationMinutes ?? 90);
-      setDefaultPrice(template?.defaultPrice ?? 100);
+      setDefaultPrice(template?.defaultPrice ?? (preset ? 0 : 100));
       setDescription(template?.description ?? "");
-      setChecklist(template ? JSON.parse(template.defaultChecklist) : []);
+      setChecklist(template ? templateChecklist(template.defaultChecklist) : preset?.checklist ?? []);
+      setNewItem(""); setNewRoom("");
     }
-  }, [open, template]);
+  }, [open, template, preset]);
 
   const save = useMutation({
     mutationFn: async () => {
       const payload = {
         name, jobType, defaultDurationMinutes, defaultPrice,
         description: description || null,
-        defaultChecklist: JSON.stringify(checklist),
+        defaultChecklist: JSON.stringify(checklist.some((i) => i.section) ? checklist : checklist.map((i) => i.label)),
       };
       if (isEdit) return (await apiRequest("PATCH", `/api/job-templates/${template!.id}`, payload)).json();
       return (await apiRequest("POST", "/api/job-templates", payload)).json();
@@ -93,6 +102,7 @@ export function JobTemplateDialog({
           </div>
           <div>
             <Label className="text-xs font-medium text-muted-foreground block mb-1">Default Price ($)</Label>
+            {preset && !isEdit && <p className="mb-1 text-xs text-muted-foreground">Set your usual price. New jobs from this template start at it; invoices already made keep their own prices.</p>}
             <Input type="number" min={0} step="1" value={defaultPrice} onChange={(e) => setDefaultPrice(Number(e.target.value))} data-testid="input-template-price" />
           </div>
           <div>
@@ -101,28 +111,32 @@ export function JobTemplateDialog({
           </div>
           <div>
             <Label className="text-xs font-medium text-muted-foreground block mb-1">Default Checklist</Label>
-            <ul className="space-y-1 mb-2">
-              {checklist.map((item, i) => (
-                <li key={i} className="flex items-center gap-2 text-sm" data-testid={`row-template-checklist-${i}`}>
-                  <span className="flex-1">{item}</span>
-                  <button onClick={() => setChecklist(checklist.filter((_, idx) => idx !== i))} className="text-muted-foreground hover:text-destructive" data-testid={`button-remove-template-checklist-${i}`}>
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </li>
+            <div className="mb-2 space-y-2">
+              {groupByRoom(checklist.map((item, i) => ({ ...item, i }))).map((g) => (
+                <div key={g.section || "_none"}>
+                  {g.section && <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.section}</p>}
+                  <ul className="space-y-1">
+                    {g.items.map(({ label, i }) => (
+                      <li key={i} className="flex items-center gap-2 text-sm" data-testid={`row-template-checklist-${i}`}>
+                        <span className="flex-1">{label}</span>
+                        <button type="button" onClick={() => setChecklist(checklist.filter((_, idx) => idx !== i))} className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${label}`} data-testid={`button-remove-template-checklist-${i}`}>
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
             <div className="flex gap-2">
+              <Input value={newRoom} onChange={(e) => setNewRoom(e.target.value)} placeholder="Room (optional)" aria-label="Room for the new item" className="h-8 w-36 shrink-0 text-sm" data-testid="input-new-template-room" />
               <Input
                 value={newItem}
                 onChange={(e) => setNewItem(e.target.value)}
                 placeholder="Add checklist item..."
                 className="h-8 text-sm"
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && newItem.trim()) {
-                    e.preventDefault();
-                    setChecklist([...checklist, newItem.trim()]);
-                    setNewItem("");
-                  }
+                  if (e.key === "Enter") { e.preventDefault(); add(); }
                 }}
                 data-testid="input-new-template-checklist-item"
               />
@@ -131,7 +145,7 @@ export function JobTemplateDialog({
                 variant="outline"
                 className="h-8 w-8 shrink-0"
                 disabled={!newItem.trim()}
-                onClick={() => { setChecklist([...checklist, newItem.trim()]); setNewItem(""); }}
+                onClick={add}
                 data-testid="button-add-template-checklist-item"
               >
                 <Plus className="h-4 w-4" />

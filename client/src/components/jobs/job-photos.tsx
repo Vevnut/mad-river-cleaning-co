@@ -14,7 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-type Section = "damage" | "final_walkthrough" | "request";
+type Section = "damage" | "final_walkthrough" | "request" | "inspection";
 // Office photos say who added them; cleaner photos (apiBase "/api/cleaner") say whether it was you.
 // Photos in the "request" section answer one of the office's photo requests (requestId).
 export type Photo = { id: number; jobId: number; section: Section; requestId?: number | null; originalName: string; size: number; createdAt: string; createdBy?: string; mine?: boolean };
@@ -214,8 +214,10 @@ function PhotoRequests({ jobId, photos, manage, access }: { jobId: number; photo
   );
 }
 
-export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBase = "/api", readOnly = false, canDelete = () => true, manageRequests = false }: {
+export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBase = "/api", readOnly = false, canDelete = () => true, manageRequests = false, inspection = false }: {
   jobId: number; damageNotes: string | null; onSaveDamageNotes: (notes: string) => void; saving: boolean; manageRequests?: boolean;
+  /** Office only: the inspector's photos. Cleaners never get these. */
+  inspection?: boolean;
 } & Partial<Access>) {
   const { data: photos = [] } = useQuery<Photo[]>({
     queryKey: [`${apiBase}/jobs`, jobId, "photos"],
@@ -262,6 +264,12 @@ export function JobPhotos({ jobId, damageNotes, onSaveDamageNotes, saving, apiBa
         icon={<ClipboardCheck className="h-4 w-4 text-primary" />}
         photos={photos.filter(p => p.section === "final_walkthrough")} {...access}
       />
+      {inspection && <PhotoSection
+        jobId={jobId} section="inspection" title="Inspection"
+        description="The inspector's photos. Office only: cleaners see their grade, not these."
+        icon={<ClipboardCheck className="h-4 w-4 text-status-partial" />}
+        photos={photos.filter(p => p.section === "inspection")} {...access}
+      />}
     </div>
     </div>
   );

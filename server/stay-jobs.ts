@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { z } from "zod";
 import { db } from "./db";
+import { templateChecklist } from "@shared/checklist";
 
 /**
  * Stays and their cleaning jobs, and the checklists cleaners work from.
@@ -16,7 +17,6 @@ import { db } from "./db";
 function fail(status: number, message: string): never { throw Object.assign(new Error(message), { status }); }
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const turnoverTemplate = () => db.get("SELECT * FROM job_templates WHERE job_type='turnover' ORDER BY id LIMIT 1");
-const templateItems = (t: any): string[] => { try { return (JSON.parse(t?.default_checklist || "[]") as any[]).map(x => String(typeof x === "string" ? x : x?.label ?? "").trim()).filter(Boolean); } catch { return []; } };
 
 /**
  * Give a job its checklist: the property's own list, or else the job template's (the turnover
@@ -32,7 +32,7 @@ export async function applyChecklist(jobId: number, opts: { replace?: boolean } 
     .map(r => ({ label: r.label, required: !!Number(r.required), section: r.section ?? "" }));
   if (!items.length) {
     const t = job.job_template_id ? await db.get("SELECT * FROM job_templates WHERE id=?", job.job_template_id) : await turnoverTemplate();
-    items = templateItems(t).map(label => ({ label, required: false, section: "" }));
+    items = templateChecklist(t?.default_checklist).map(x => ({ ...x, required: false }));
   }
   if (opts.replace) await db.run("DELETE FROM service_checklists WHERE job_id=?", jobId);
   for (let i = 0; i < items.length; i++) { const it = items[i];
