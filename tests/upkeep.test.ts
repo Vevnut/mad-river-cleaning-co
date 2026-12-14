@@ -73,23 +73,19 @@ try {
     && (await call("GET", `/api/properties/${a}/upkeep`)).body.hasHotTub === true);
 
   // ---- supplies ----
-  const towels = await call("POST", "/api/supplies", { name: "  Paper towels ", quantity: 6, unit: "rolls", reorderAt: 4 });
-  check("an item is added to our stock", towels.status === 201 && towels.body.name === "Paper towels" && towels.body.propertyId === null && towels.body.low === false);
-  const soap = await call("POST", "/api/supplies", { name: "Hand soap", propertyId: a, quantity: 1, reorderAt: 2 });
-  check("an item can be kept at a property, and shows low", soap.status === 201 && soap.body.propertyName === "Renamed for test" && soap.body.low === true);
+  const towels = await call("POST", "/api/supplies", { name: "  Paper towels ", level: "low" });
+  check("an item is added to our stock", towels.status === 201 && towels.body.name === "Paper towels" && towels.body.propertyId === null && towels.body.level === "low" && towels.body.low === true);
+  const soap = await call("POST", "/api/supplies", { name: "Hand soap", propertyId: a });
+  check("an item can be kept at a property, and starts Stocked", soap.status === 201 && soap.body.propertyName === "Renamed for test" && soap.body.level === "stocked" && soap.body.low === false);
   check("an item needs a name", (await call("POST", "/api/supplies", { name: " " })).status === 400);
-  check("counts can't be negative", (await call("POST", "/api/supplies", { name: "X", quantity: -1 })).status === 400);
+  check("an unknown level is refused", (await call("POST", "/api/supplies", { name: "X", level: "empty" })).status === 400);
   check("an unknown property is refused", (await call("POST", "/api/supplies", { name: "X", propertyId: 999999 })).status === 400);
-  let t = (await call("POST", `/api/supplies/${towels.body.id}/adjust`, { delta: -1 })).body;
-  t = (await call("POST", `/api/supplies/${towels.body.id}/adjust`, { delta: -1 })).body;
-  check("- takes one away, and at the reorder level it shows low", t.quantity === 4 && t.low === true);
-  t = (await call("POST", `/api/supplies/${towels.body.id}/adjust`, { delta: -10 })).body;
-  check("counts stop at zero", t.quantity === 0);
-  t = (await call("POST", `/api/supplies/${towels.body.id}/adjust`, { delta: 0.5 })).body;
-  check("+ adds, including part units", t.quantity === 0.5);
-  check("adjusting a missing item is 404", (await call("POST", "/api/supplies/999999/adjust", { delta: 1 })).status === 404);
-  const edited = await call("PATCH", `/api/supplies/${soap.body.id}`, { name: "Hand soap", propertyId: null, quantity: 10, reorderAt: null, notes: "Reimbursed by owner" });
-  check("an item can be edited and moved to our stock", edited.body.propertyId === null && edited.body.quantity === 10 && edited.body.low === false && edited.body.notes === "Reimbursed by owner");
+  const t = (await call("POST", `/api/supplies/${towels.body.id}/level`, { level: "very_low" })).body;
+  check("the level can be changed from the list", t.level === "very_low" && t.low === true);
+  check("a bad level is refused", (await call("POST", `/api/supplies/${towels.body.id}/level`, { level: "lots" })).status === 400);
+  check("changing a missing item is 404", (await call("POST", "/api/supplies/999999/level", { level: "low" })).status === 404);
+  const edited = await call("PATCH", `/api/supplies/${soap.body.id}`, { name: "Hand soap", propertyId: null, notes: "Reimbursed by owner" });
+  check("an item can be edited and moved to our stock", edited.body.propertyId === null && edited.body.level === "stocked" && edited.body.notes === "Reimbursed by owner");
   check("the list returns every item", (await call("GET", "/api/supplies")).body.length === 2);
   check("an item can be removed", (await call("DELETE", `/api/supplies/${towels.body.id}`)).status === 204 && (await call("GET", "/api/supplies")).body.length === 1);
 
@@ -97,7 +93,7 @@ try {
   const bareId = await db.insertId(`INSERT INTO properties (customer_id,name,address_line1,city,state,zip,unit_type,bedrooms,bathrooms,max_occupancy,check_in_time,check_out_time,entry_instructions,cleaning_frequency,base_price)
     SELECT customer_id,'Temp','1 Test Rd','Lincoln','NH','03251','house',1,1,2,'16:00','10:00','Test','as_needed',0 FROM properties WHERE id=?`, a);
   await call("POST", `/api/properties/${bareId}/upkeep`, { tasks: ["mop"], doneOn: "2026-10-01" });
-  const kept = await call("POST", "/api/supplies", { name: "Trash bags", propertyId: bareId, quantity: 3 });
+  const kept = await call("POST", "/api/supplies", { name: "Trash bags", propertyId: bareId });
   check("deleting the property works", (await call("DELETE", `/api/properties/${bareId}`)).status === 204);
   check("its deep-cleaning log is gone", Number((await db.get("SELECT count(*) n FROM upkeep_log WHERE property_id=?", bareId))!.n) === 0);
   check("its supplies move to our stock", (await call("GET", "/api/supplies")).body.find((s: any) => s.id === kept.body.id)?.propertyId === null);

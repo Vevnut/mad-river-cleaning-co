@@ -34,7 +34,9 @@ export type CleanerJob = CleanerJobSummary & {
   issues: { id: number; body: string; createdAt: string; mine: boolean; resolved: boolean; fromOffice: boolean; author: string }[];
 };
 export type CleanerPhotoRequest = { id: number; note: string; photos: number };
-export type CleanerSupply = { id: number; name: string; quantity: number; unit: string; reorderAt: number | null; notes: string; low: boolean; flaggedAt: string | null; flaggedByMe: boolean };
+export type SupplyLevel = "stocked" | "low" | "very_low";
+export const SUPPLY_LEVELS: { value: SupplyLevel; label: string }[] = [{ value: "stocked", label: "Stocked" }, { value: "low", label: "Low" }, { value: "very_low", label: "Very low" }];
+export type CleanerSupply = { id: number; name: string; notes: string; level: SupplyLevel; low: boolean };
 export type CleanerTimeOff = { id: number; startDate: string; endDate: string; note: string; jobs: { id: number; scheduledDate: string; propertyName: string }[] };
 export type CleanerHistory = { jobs: CleanerJobSummary[]; payments: { paidDate: string; amount: number; method: string | null }[] };
 

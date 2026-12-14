@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, MessageSquare, Minus, Package, Plus, Sparkles, Waves } from "lucide-react";
+import { CheckCircle2, ChevronDown, MessageSquare, Package, Sparkles, Waves } from "lucide-react";
 import { daysBetween, upkeepState } from "@shared/upkeep";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { type CleanerJob, clockTime } from "@/lib/cleaner";
+import { type CleanerJob, SUPPLY_LEVELS, clockTime } from "@/lib/cleaner";
 
 // Extra sections of a cleaner's job page. Each takes the job and a `send` that posts a change
 // and stores the updated job, resolving true when it saved, so the page keeps one source of truth.
@@ -83,19 +83,18 @@ export function HouseSuppliesSection({ job, send, busy }: { job: CleanerJob; sen
       </Button>
     </div>
     {job.supplies.length > 0 && <>
-    <p className="border-t pt-3 text-muted-foreground">Fix the counts if they're off, and flag anything running low so the office can restock it.</p>
+    <p className="border-t pt-3 text-muted-foreground">Mark how much is left. Low and Very low show up for the office to restock; add a note above if it's urgent.</p>
     <ul className="divide-y">
       {job.supplies.map(s => <li key={s.id} className="space-y-1.5 py-2" data-testid={`cleaner-supply-${s.id}`}>
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 font-medium">{s.name}{s.low && <span className="ml-2 rounded bg-status-overdue-bg px-1.5 py-0.5 text-xs font-medium text-status-overdue">Low</span>}</span>
-          <Button size="icon" variant="outline" className="h-10 w-10" aria-label={`One less ${s.name}`} disabled={busy || s.quantity <= 0} onClick={() => { void send(`/api/cleaner/jobs/${job.id}/supplies/${s.id}/adjust`, { delta: -1 }); }}><Minus className="h-4 w-4" /></Button>
-          <span className="min-w-[3.5rem] text-center tabular-nums">{Math.round(s.quantity * 100) / 100}{s.unit ? ` ${s.unit}` : ""}</span>
-          <Button size="icon" variant="outline" className="h-10 w-10" aria-label={`One more ${s.name}`} disabled={busy} onClick={() => { void send(`/api/cleaner/jobs/${job.id}/supplies/${s.id}/adjust`, { delta: 1 }); }}><Plus className="h-4 w-4" /></Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 font-medium">{s.name}</span>
+          <div className="flex gap-1" role="group" aria-label={`How much ${s.name} is left`}>
+            {SUPPLY_LEVELS.map(l => <Button key={l.value} size="sm" className="h-9" aria-pressed={s.level === l.value} disabled={busy}
+              variant={s.level === l.value ? (l.value === "stocked" ? "default" : "destructive") : "outline"}
+              onClick={() => { if (s.level !== l.value) void send(`/api/cleaner/jobs/${job.id}/supplies/${s.id}/level`, { level: l.value }); }}>{l.label}</Button>)}
+          </div>
         </div>
         {s.notes && <p className="text-xs text-muted-foreground">{s.notes}</p>}
-        {s.flaggedAt
-          ? <p className="flex items-center gap-2 text-xs text-status-overdue"><AlertTriangle className="h-3.5 w-3.5" />Flagged as running low{s.flaggedByMe && <Button variant="ghost" size="sm" className="h-auto px-1 py-0 text-xs underline" disabled={busy} onClick={() => { void send(`/api/cleaner/jobs/${job.id}/supplies/${s.id}/flag`, { low: false }); }}>Undo</Button>}</p>
-          : <Button variant="outline" size="sm" className="h-9" disabled={busy} onClick={() => { void send(`/api/cleaner/jobs/${job.id}/supplies/${s.id}/flag`, { low: true }, `${s.name} flagged for the office`); }}>Running low</Button>}
       </li>)}
     </ul>
     </>}

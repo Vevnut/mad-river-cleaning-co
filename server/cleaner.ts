@@ -6,7 +6,7 @@ import { subcontractorPay } from "./subcontractors";
 import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto, listPhotoRequests, openPhotoRequests } from "./job-photos";
 import { parseHouseCodes } from "@shared/house-codes";
 import { tasksFor } from "./upkeep";
-import { supplyRow, SUPPLY_SELECT, adjustSupply } from "./supplies";
+import { supplyRow, SUPPLY_SELECT, setSupplyLevel, levelSchema } from "./supplies";
 import { registerCleanerTimeOff } from "./time-off";
 
 /**
@@ -77,16 +77,25 @@ async function openJob(m: Me, id: number) {
 
 async function detail(r: any, m: Me) {
   const p = (await db.get("SELECT * FROM properties WHERE id=?", r.property_id))!;
-  // No guest stays at all: no names, no check-out or check-in times. A clean is done on its
-  // scheduled day, not fitted around the next arrival.
+  // No guest details and no normal check-in times (a clean isn't fitted around the next arrival).
+  // Only times the office marked as special: this stay's late/early check-out and an early check-in that day.
+  const own = r.stay_id ? await db.get("SELECT check_out_time FROM stays WHERE id=? AND status<>'canceled'", r.stay_id) : null;
+  const early = await db.get(`SELECT min(check_in_time) t FROM stays WHERE property_id=? AND check_in_date=? AND status<>'canceled' AND check_in_time IS NOT NULL`,
+    r.property_id, r.scheduled_date);
+  const grade = await db.get("SELECT count(*) FILTER (WHERE inspection_passed IS NOT NULL) inspected, count(*) FILTER (WHERE inspection_passed=1) passed FROM service_checklists WHERE job_id=?", r.id);
   return {
     ...summary(r, m),
-    notes: r.customer_notes, cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes, supplyNotes: r.supply_notes ?? null,
+    // Customer-facing job notes are left out on purpose: the office writes to cleaners in cleanerNotes.
+    cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes, supplyNotes: r.supply_notes ?? null,
+    timeline: { checkOut: own?.check_out_time ?? null, earlyCheckIn: early?.t ?? null },
+    // The office's inspection result: share of inspected items that passed. No inspector notes.
+    inspection: Number(grade!.inspected) ? { passed: Number(grade!.passed), inspected: Number(grade!.inspected),
+      percent: Math.round((100 * Number(grade!.passed)) / Number(grade!.inspected)) } : null,
     canEdit: OPEN.includes(r.status),
     property: {
       ...summary(r, m).property,
       unitType: p.unit_type, bedrooms: p.bedrooms, fullBathrooms: p.full_bathrooms, halfBathrooms: p.half_bathrooms, bathrooms: p.bathrooms,
-      maxOccupancy: p.max_occupancy, houseCodes: parseHouseCodes(p.house_codes),
+      maxOccupancy: p.max_occupancy, houseCodes: parseHouseCodes(p.house_codes), listingUrl: p.listing_url || null,
       beds: { king: p.bed_king, queen: p.bed_queen, full: p.bed_full, twin: p.bed_twin, bunk: p.bed_bunk, sofa: p.bed_sofa },
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
       wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
@@ -101,7 +110,7 @@ async function detail(r: any, m: Me) {
     upkeep: await upkeepFor(r, m),
     // Only the supplies kept at this house; the office's own stock stays in the office.
     supplies: (await db.all(`${SUPPLY_SELECT} WHERE s.property_id=? ORDER BY lower(s.name), s.id`, r.property_id))
-      .map(s => { const { updatedBy, flaggedBy, notes, ...rest } = supplyRow(s); return { ...rest, notes, flaggedByMe: flaggedBy === m.email }; }),
+      .map(s => { const { updatedBy, updatedAt, ...rest } = supplyRow(s); return rest; }),
     issues: (await db.all("SELECT * FROM job_issues WHERE job_id=? ORDER BY created_at, id", r.id))
       .map(i => ({ id: Number(i.id), body: i.body, createdAt: i.created_at, mine: i.created_by === m.email, resolved: !Number(i.from_office) && !!i.resolved_at,
         fromOffice: !!Number(i.from_office), author: Number(i.from_office) ? (i.created_by_name || "Office") : i.created_by_name || "" })),
@@ -126,17 +135,17 @@ async function upkeepFor(r: any, m: Me) {
 const doneDay = (r: any) => (r.scheduled_date < today() ? r.scheduled_date : today());
 
 // Photos as a cleaner sees them: whether they added it, not who in the office did.
-const photos = async (jobId: number, m: Me) => (await listJobPhotos(jobId)).map(({ createdBy, ...p }: any) => ({ ...p, mine: createdBy === m.email }));
+// Inspection photos are the office's; cleaners see their grade, not those photos.
+const photos = async (jobId: number, m: Me) => (await listJobPhotos(jobId)).filter((p: any) => p.section !== "inspection")
+  .map(({ createdBy, ...p }: any) => ({ ...p, mine: createdBy === m.email }));
 async function myPhoto(m: Me, id: number) {
   const photo = await findJobPhoto(id);
-  if (!photo) fail(404, "Photo not found");
+  if (!photo || photo.section === "inspection") fail(404, "Photo not found");
   await myJob(m, photo.job_id);
   return photo;
 }
 
 const upkeepSchema = z.object({ task: z.string().min(1).max(40), done: z.boolean() });
-const deltaSchema = z.object({ delta: z.number().int().min(-100).max(100).refine(n => n !== 0, "Enter how many to add or take away.") });
-const flagSchema = z.object({ low: z.boolean() });
 const issueSchema = z.object({ body: z.string().trim().min(1, "Write what's wrong.").max(2000) });
 const notesSchema = z.object({ damageNotes: z.string().max(4000).nullable().transform(v => v?.trim() || null) });
 const supplyNotesSchema = z.object({ supplyNotes: z.string().max(2000).nullable().transform(v => v?.trim() || null) });
@@ -196,8 +205,12 @@ export function registerCleaner(app: Express) {
   app.patch("/api/cleaner/jobs/:id/checklist/:itemId", async (req, res) => {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
     const { isCompleted } = parse(checkSchema, req.body);
-    const info = await db.run("UPDATE service_checklists SET is_completed=? WHERE id=? AND job_id=?", isCompleted ? 1 : 0, Number(req.params.itemId), r.id);
+    const now = new Date().toISOString();
+    const info = await db.run("UPDATE service_checklists SET is_completed=?, completed_at=?, completed_by=? WHERE id=? AND job_id=?",
+      isCompleted ? 1 : 0, isCompleted ? now : null, isCompleted ? m.email : null, Number(req.params.itemId), r.id);
     if (!info.changes) fail(404, "Checklist item not found");
+    // The first tick starts the clock if they didn't press Start.
+    if (isCompleted) await db.run("UPDATE jobs SET started_at=coalesce(started_at, ?), status=CASE WHEN status='scheduled' THEN 'in_progress' ELSE status END WHERE id=?", now, r.id);
     res.json(await detail(await myJob(m, r.id), m));
   });
 
@@ -229,20 +242,11 @@ export function registerCleaner(app: Express) {
     res.json(await detail(await myJob(m, r.id), m));
   });
 
-  // Supplies at the house: count what's there, or flag something as running low.
-  app.post("/api/cleaner/jobs/:id/supplies/:supplyId/adjust", async (req, res) => {
+  // Supplies at the house: mark each item Stocked, Low or Very low.
+  app.post("/api/cleaner/jobs/:id/supplies/:supplyId/level", async (req, res) => {
     const m = await me(res), r = await myJob(m, Number(req.params.id));
-    const { delta } = parse(deltaSchema, req.body);
-    if (!(await adjustSupply(Number(req.params.supplyId), delta, m.email, Number(r.property_id)))) fail(404, "That item isn't on this property's supplies list.");
-    res.json(await detail(await myJob(m, r.id), m));
-  });
-
-  app.post("/api/cleaner/jobs/:id/supplies/:supplyId/flag", async (req, res) => {
-    const m = await me(res), r = await myJob(m, Number(req.params.id));
-    const { low } = parse(flagSchema, req.body);
-    const info = await db.run("UPDATE supplies SET flagged_at=?, flagged_by=? WHERE id=? AND property_id=?",
-      low ? new Date().toISOString() : null, low ? m.email : null, Number(req.params.supplyId) || 0, r.property_id);
-    if (!info.changes) fail(404, "That item isn't on this property's supplies list.");
+    const { level } = parse(levelSchema, req.body);
+    if (!(await setSupplyLevel(Number(req.params.supplyId), level, m.email, Number(r.property_id)))) fail(404, "That item isn't on this property's supplies list.");
     res.json(await detail(await myJob(m, r.id), m));
   });
 
@@ -303,6 +307,7 @@ export function registerCleaner(app: Express) {
 
   app.post("/api/cleaner/jobs/:id/photos", photoUpload, async (req, res) => {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
+    if (req.query.section === "inspection") fail(403, "Inspection photos are added by the office.");
     const { createdBy, ...photo } = await addJobPhoto(r.id, String(req.query.section || ""), req.body, req.query.name, m.email, req.query.request);
     res.status(201).json({ ...photo, mine: true });
   });

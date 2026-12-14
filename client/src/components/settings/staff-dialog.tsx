@@ -28,7 +28,7 @@ export function StaffDialog({
   const { toast } = useToast();
   const isEdit = !!staffMember;
   const [name, setName] = useState("");
-  const [role, setRole] = useState<"admin" | "office" | "cleaner">("cleaner");
+  const [role, setRole] = useState<Staff["role"]>("cleaner");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [colorTag, setColorTag] = useState(CLEANER_COLORS[0]);
@@ -80,6 +80,7 @@ export function StaffDialog({
                 <SelectItem value="admin">Admin</SelectItem>
                 <SelectItem value="office">Office</SelectItem>
                 <SelectItem value="cleaner">Cleaner</SelectItem>
+                <SelectItem value="inspector">Inspector</SelectItem>
               </SelectContent>
             </Select>
           </div>

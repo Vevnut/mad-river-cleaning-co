@@ -17,7 +17,7 @@ import { saveFile, loadFile, deleteFile, SAFE_NAME } from "./files";
  * the couch"). The cleaner answers each with photos in the "request" section, linked by
  * request_id, and can't finish the job until every request has at least one.
  */
-export const PHOTO_SECTIONS = ["damage", "final_walkthrough", "request"] as const;
+export const PHOTO_SECTIONS = ["damage", "final_walkthrough", "request", "inspection"] as const;
 // Vercel caps a request body at 4.5 MB; photos are shrunk to JPEG in the browser well below this.
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 export const MAX_PHOTOS_PER_SECTION = 30;
@@ -66,7 +66,7 @@ export async function deletePhotoRequest(id: number) {
 }
 
 export async function addJobPhoto(jobId: number, section: string, body: Buffer, name: unknown, actor: string, requestId?: unknown) {
-  if (!(PHOTO_SECTIONS as readonly string[]).includes(section)) fail(400, "Choose Damage, Final Walkthrough or a photo request.");
+  if (!(PHOTO_SECTIONS as readonly string[]).includes(section)) fail(400, "Choose Damage, Final Walkthrough, Inspection or a photo request.");
   let request: number | null = null;
   if (section === "request") {
     request = Number(requestId);

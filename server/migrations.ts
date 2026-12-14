@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 24;
+export const LATEST_MIGRATION = 25;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -178,6 +178,30 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
   ` },
   // An early or late checkout for one stay; its cleaning job starts then instead of the house's usual time.
   { version: 24, sql: `ALTER TABLE stays ADD COLUMN check_out_time text;` },
+  // Owner/cleaner request list (2026-12-13), all additive:
+  // - who ticked each checklist item and when; the office's inspection pass/fail on the same items
+  // - supplies get a level (Stocked / Low / Very low) instead of counts; today's low items start as Low
+  // - property listing link, and a link group for two listings that are the same house (deep cleaning syncs)
+  // - an early check-in time per stay; a mirrored deep-cleaning entry points at the one it copies
+  // - an inspector per job, an Inspection photo section, and the "job completed" email switch
+  { version: 25, sql: `
+    ALTER TABLE service_checklists ADD COLUMN completed_at text;
+    ALTER TABLE service_checklists ADD COLUMN completed_by text;
+    ALTER TABLE service_checklists ADD COLUMN inspection_passed bigint CHECK (inspection_passed IN (0,1));
+    ALTER TABLE service_checklists ADD COLUMN inspected_at text;
+    ALTER TABLE service_checklists ADD COLUMN inspected_by text;
+    ALTER TABLE supplies ADD COLUMN level text NOT NULL DEFAULT 'stocked' CHECK (level IN ('stocked','low','very_low'));
+    UPDATE supplies SET level='low' WHERE flagged_at IS NOT NULL OR (reorder_at IS NOT NULL AND quantity <= reorder_at);
+    ALTER TABLE properties ADD COLUMN listing_url text;
+    ALTER TABLE properties ADD COLUMN link_group text;
+    ALTER TABLE stays ADD COLUMN check_in_time text;
+    ALTER TABLE upkeep_log ADD COLUMN mirror_of bigint REFERENCES upkeep_log(id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+    CREATE INDEX upkeep_log_mirror ON upkeep_log (mirror_of);
+    ALTER TABLE jobs ADD COLUMN inspector_staff_id bigint REFERENCES staff(id) ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;
+    ALTER TABLE job_photos DROP CONSTRAINT IF EXISTS job_photos_section_check;
+    ALTER TABLE job_photos ADD CONSTRAINT job_photos_section_check CHECK (section IN ('damage','final_walkthrough','request','inspection') AND (section = 'request') = (request_id IS NOT NULL));
+    ALTER TABLE app_settings ADD COLUMN notify_job_completed bigint NOT NULL DEFAULT 1;
+  ` },
 ];
 
 // Any number for the advisory lock, as long as it's always the same one.

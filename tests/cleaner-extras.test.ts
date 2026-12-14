@@ -76,28 +76,26 @@ try {
   check("with a hot tub, the drain is logged from the job", j.upkeep.hasHotTub === true && j.upkeep.lastDone.hot_tub_drain === day(0));
   check("cleaners can't reach the office's deep-cleaning pages", (await call(a, "GET", "/api/upkeep")).status === 403 && (await call(a, "POST", `/api/properties/${p.id}/upkeep`, { tasks: ["mop"], doneOn: day(0) })).status === 403);
 
-  // ---- supplies at the house ----
-  const soap = (await call(owner, "POST", "/api/supplies", { name: "Hand soap", propertyId: p.id, quantity: 3, reorderAt: 1, notes: "Under the sink" })).body;
-  const stock = (await call(owner, "POST", "/api/supplies", { name: "Office bags", quantity: 50 })).body;
-  const elsewhere = (await call(owner, "POST", "/api/supplies", { name: "Other house soap", propertyId: other.id, quantity: 2 })).body;
+  // ---- supplies at the house: Stocked / Low / Very low, no counts ----
+  const soap = (await call(owner, "POST", "/api/supplies", { name: "Hand soap", propertyId: p.id, notes: "Under the sink" })).body;
+  const stock = (await call(owner, "POST", "/api/supplies", { name: "Office bags" })).body;
+  const elsewhere = (await call(owner, "POST", "/api/supplies", { name: "Other house soap", propertyId: other.id })).body;
   j = (await call(a, "GET", `/api/cleaner/jobs/${annJob}`)).body;
   check("the job lists only supplies kept at this house", j.supplies.length === 1 && j.supplies[0].name === "Hand soap" && j.supplies[0].notes === "Under the sink");
-  check("supplies don't say who in the office changed them", j.supplies[0].updatedBy === undefined && j.supplies[0].flaggedBy === undefined);
-  j = (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${soap.id}/adjust`, { delta: -1 })).body;
-  check("a cleaner can count one down", j.supplies[0].quantity === 2);
-  check("counts change by whole steps only", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${soap.id}/adjust`, { delta: 0.5 })).status === 400);
-  check("office stock can't be changed from a job", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${stock.id}/adjust`, { delta: -1 })).status === 404);
-  check("another house's supplies can't be changed", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${elsewhere.id}/adjust`, { delta: -1 })).status === 404);
-  j = (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${soap.id}/flag`, { low: true })).body;
-  check("a cleaner can flag something as running low", j.supplies[0].low === true && !!j.supplies[0].flaggedAt && j.supplies[0].flaggedByMe === true);
+  check("a new item starts Stocked", j.supplies[0].level === "stocked" && j.supplies[0].low === false);
+  check("supplies show no counts and don't say who in the office changed them",
+    j.supplies[0].updatedBy === undefined && j.supplies[0].quantity === undefined && j.supplies[0].reorderAt === undefined);
+  j = (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${soap.id}/level`, { level: "very_low" })).body;
+  check("a cleaner can mark an item Very low", j.supplies[0].level === "very_low" && j.supplies[0].low === true);
+  check("only the three levels are allowed", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${soap.id}/level`, { level: "empty" })).status === 400);
+  check("office stock can't be changed from a job", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${stock.id}/level`, { level: "low" })).status === 404);
+  check("another house's supplies can't be changed", (await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${elsewhere.id}/level`, { level: "low" })).status === 404);
   let list = (await call(owner, "GET", "/api/supplies")).body;
-  check("the office sees the flag and who raised it", list.find((s: any) => s.id === soap.id).low === true && list.find((s: any) => s.id === soap.id).flaggedBy === "ann@example.test");
-  await call(owner, "POST", `/api/supplies/${soap.id}/adjust`, { delta: 6 });
-  list = (await call(owner, "GET", "/api/supplies")).body;
-  check("restocking clears the flag", list.find((s: any) => s.id === soap.id).flaggedAt === null && list.find((s: any) => s.id === soap.id).low === false);
-  await call(a, "POST", `/api/cleaner/jobs/${annJob}/supplies/${soap.id}/flag`, { low: true });
-  await call(owner, "PATCH", `/api/supplies/${soap.id}`, { name: "Hand soap", propertyId: p.id, quantity: 8, reorderAt: 1 });
-  check("an office edit clears the flag too", (await call(owner, "GET", "/api/supplies")).body.find((s: any) => s.id === soap.id).flaggedAt === null);
+  check("the office sees the level and who set it", list.find((s: any) => s.id === soap.id).level === "very_low" && list.find((s: any) => s.id === soap.id).updatedBy === "ann@example.test");
+  const restocked = await call(owner, "POST", `/api/supplies/${soap.id}/level`, { level: "stocked" });
+  check("the office marks it Stocked after restocking", restocked.body.level === "stocked" && restocked.body.low === false);
+  await call(owner, "PATCH", `/api/supplies/${soap.id}`, { name: "Hand soap", propertyId: p.id, level: "low", notes: "" });
+  check("an office edit can set the level", (await call(owner, "GET", "/api/supplies")).body.find((s: any) => s.id === soap.id).level === "low");
   check("cleaners can't open the office Supplies page", (await call(a, "GET", "/api/supplies")).status === 403);
 
   // ---- messages to the office ----

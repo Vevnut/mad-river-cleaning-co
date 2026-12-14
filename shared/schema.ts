@@ -110,6 +110,10 @@ export const properties = pgTable("properties", {
   houseNotes: text("house_notes"),
   // Other codes at the house (garage, lockbox, alarm…): JSON list, see shared/house-codes.ts.
   houseCodes: text("house_codes"),
+  // The rental listing (Airbnb/VRBO), so cleaners can see how the place should look.
+  listingUrl: text("listing_url"),
+  // Listings that are the same house share a group name; deep cleaning ticked on one counts for all.
+  linkGroup: text("link_group"),
   cleaningFrequency: text("cleaning_frequency", {
     enum: ["weekly", "biweekly", "monthly", "turnover", "one_time"],
   }).notNull(),
@@ -127,6 +131,8 @@ export const insertPropertySchema = createInsertSchema(properties).omit({ id: tr
   standardDepartureRate: z.number().min(0).nullable().optional(),
   ownerRate: z.number().min(0).nullable().optional(),
   houseCodes: houseCodesText,
+  listingUrl: z.string().trim().max(500).refine(v => v === "" || /^https:\/\/\S+$/.test(v), "Paste the full listing link, starting with https://").nullable().optional(),
+  linkGroup: z.string().trim().max(80).nullable().optional(),
 });
 export type InsertProperty = typeof properties.$inferInsert;
 export type Property = typeof properties.$inferSelect;
@@ -137,7 +143,7 @@ export type Property = typeof properties.$inferSelect;
 export const staff = pgTable("staff", {
   id: id(),
   name: text("name").notNull(),
-  role: text("role", { enum: ["admin", "office", "cleaner"] }).notNull(),
+  role: text("role", { enum: ["admin", "office", "cleaner", "inspector"] }).notNull(),
   email: text("email").notNull(),
   phone: text("phone").notNull(),
   colorTag: text("color_tag").notNull(),
@@ -180,6 +186,13 @@ export const serviceChecklists = pgTable("service_checklists", {
   required: flag("required").notNull().default(false),
   // The room it's in ("Kitchen"), for grouping. Empty = no room.
   section: text("section").notNull().default(""),
+  // Who ticked it and when (cleaner email or office user); cleared when unticked.
+  completedAt: text("completed_at"),
+  completedBy: text("completed_by"),
+  // The office's inspection of the same item: 1 passed, 0 failed, null not inspected yet.
+  inspectionPassed: integer("inspection_passed"),
+  inspectedAt: text("inspected_at"),
+  inspectedBy: text("inspected_by"),
 });
 
 export const insertServiceChecklistSchema = createInsertSchema(serviceChecklists).omit({ id: true });
@@ -238,9 +251,13 @@ export const jobs = pgTable("jobs", {
   stayId: integer("stay_id"),
   // Notes from the office that the cleaner sees on the job. Not copied to invoices.
   cleanerNotes: text("cleaner_notes"),
+  // Set by the cleaner app (Start, or the first checklist tick); never from a form.
+  startedAt: text("started_at"),
+  // Who inspects this job, for coverage (a staff member, usually role "inspector").
+  inspectorStaffId: integer("inspector_staff_id").references(() => staff.id),
 });
 
-export const insertJobSchema = createInsertSchema(jobs).omit({ id: true, stayId: true });
+export const insertJobSchema = createInsertSchema(jobs).omit({ id: true, stayId: true, startedAt: true });
 export type InsertJob = typeof jobs.$inferInsert;
 export type Job = typeof jobs.$inferSelect;
 
@@ -303,6 +320,7 @@ export const stays = pgTable("stays", {
   checkInDate: text("check_in_date").notNull(),
   checkOutDate: text("check_out_date").notNull(),
   checkOutTime: text("check_out_time"), // early/late checkout; null = the property's usual time
+  checkInTime: text("check_in_time"), // early check-in for this stay; cleaners see it on that day's turnover
   status: text("status", { enum: ["confirmed", "tentative", "canceled"] }).notNull().default("confirmed"),
   notes: text("notes"),
   createdAt: text("created_at").notNull().$defaultFn(() => new Date().toISOString()),
@@ -310,6 +328,7 @@ export const stays = pgTable("stays", {
 
 export const insertStaySchema = createInsertSchema(stays).omit({ id: true, createdAt: true }).extend({
   checkOutTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 11:00.").nullable().optional(),
+  checkInTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 13:00.").nullable().optional(),
 });
 export type InsertStay = typeof stays.$inferInsert;
 export type Stay = typeof stays.$inferSelect;
@@ -417,6 +436,7 @@ export const appSettings = pgTable("app_settings", {
   notifyInvoiceOverdue: flag("notify_invoice_overdue").notNull().default(true),
   notifyPaymentReceived: flag("notify_payment_received").notNull().default(true),
   notifyDailyDigest: flag("notify_daily_digest").notNull().default(false),
+  notifyJobCompleted: flag("notify_job_completed").notNull().default(true),
 });
 
 export const insertAppSettingsSchema = createInsertSchema(appSettings).omit({ id: true });

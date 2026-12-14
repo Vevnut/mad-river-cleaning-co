@@ -121,7 +121,7 @@ function ResetPassword({ login, onClose }: { login: CleanerLogin | null; onClose
   );
 }
 
-const ROLE_LABEL: Record<string, string> = { admin: "Admin", office: "Office", cleaner: "Cleaner" };
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", office: "Office", cleaner: "Cleaner", inspector: "Inspector" };
 
 /**
  * Settings → Staff & Logins: everyone on staff with their cleaner login (or a button to add one),
