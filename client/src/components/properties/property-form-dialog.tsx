@@ -72,6 +72,8 @@ function defaults(customerId?: number): FormValues {
     wifiPassword: "",
     parkingNotes: "",
     houseNotes: "",
+    listingUrl: "",
+    linkGroup: "",
     cleaningFrequency: "turnover",
     basePrice: 0,
     photoUrl: null,
@@ -139,6 +141,8 @@ export function PropertyFormDialog({
               wifiPassword: property.wifiPassword ?? "",
               parkingNotes: property.parkingNotes ?? "",
               houseNotes: property.houseNotes ?? "",
+              listingUrl: property.listingUrl ?? "",
+              linkGroup: property.linkGroup ?? "",
               cleaningFrequency: property.cleaningFrequency,
               basePrice: property.basePrice,
               photoUrl: property.photoUrl,
@@ -163,6 +167,8 @@ export function PropertyFormDialog({
         wifiPassword: values.wifiPassword?.trim() || null,
         parkingNotes: values.parkingNotes?.trim() || null,
         houseNotes: values.houseNotes?.trim() || null,
+        listingUrl: values.listingUrl?.trim() || null,
+        linkGroup: values.linkGroup?.trim() || null,
       };
       if (isEdit && property) {
         const res = await apiRequest("PATCH", `/api/properties/${property.id}`, payload);
@@ -602,7 +608,36 @@ export function PropertyFormDialog({
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="listingUrl"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Listing link</FormLabel>
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} type="url" inputMode="url" placeholder="https://www.airbnb.com/rooms/…" data-testid="input-listingUrl" />
+                  </FormControl>
+                  <p className="text-xs text-muted-foreground">Cleaners get an "Open listing" button to see how the place should look.</p>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             </div>
+
+            <FormField
+              control={form.control}
+              name="linkGroup"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Same house as <span className="font-normal text-muted-foreground">(optional)</span></FormLabel>
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} maxLength={80} placeholder="e.g. 151 Pinnacle" data-testid="input-linkGroup" />
+                  </FormControl>
+                  <p className="text-xs text-muted-foreground">Give listings that are the same house (half and full, for example) the same name here. Deep cleaning ticked at one counts at all of them, matched by task name.</p>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <FormField
               control={form.control}

@@ -18,16 +18,20 @@ export type CleanerJobSummary = {
   property: CleanerAddress; pay: number | null; checklist: { done: number; total: number };
 };
 export type CleanerJob = CleanerJobSummary & {
-  notes: string | null; cleanerNotes: string | null; damageNotes: string | null; supplyNotes: string | null; canEdit: boolean;
+  cleanerNotes: string | null; damageNotes: string | null; supplyNotes: string | null; canEdit: boolean;
   property: CleanerAddress & {
     unitType: string; bedrooms: number; fullBathrooms: number | null; halfBathrooms: number | null; bathrooms: number;
-    maxOccupancy: number; houseCodes: import("@shared/house-codes").HouseCode[];
+    maxOccupancy: number; houseCodes: import("@shared/house-codes").HouseCode[]; listingUrl: string | null;
     beds: Record<"king" | "queen" | "full" | "twin" | "bunk" | "sofa", number>;
     entryInstructions: string; accessNotes: string | null; supplyNotes: string | null;
     wifiNetwork: string | null; wifiPassword: string | null; parkingNotes: string | null; houseNotes: string | null;
   };
   checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean; section: string }[];
   photoRequests: CleanerPhotoRequest[];
+  // Only times the office marked as special (HH:MM); normal check-in/out times aren't sent.
+  timeline: { checkOut: string | null; earlyCheckIn: string | null };
+  // The office's inspection: share of inspected checklist items that passed.
+  inspection: { passed: number; inspected: number; percent: number } | null;
   startedAt: string | null;
   upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };
   supplies: CleanerSupply[];

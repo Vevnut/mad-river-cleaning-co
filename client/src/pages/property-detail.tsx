@@ -114,6 +114,63 @@ export default function PropertyDetailPage() {
         <FoldAllButton />
       </div>
 
+      {/* Sensitive entry instructions — visually flagged */}
+      <Section id="entry" title="Entry Instructions" className="border-status-partial/40 bg-status-partial-bg/30"
+        icon={<KeyRound className="h-4 w-4 text-status-partial" />}
+        badge={<Badge variant="outline" className="ml-1 border-status-partial/50 text-status-partial">Sensitive</Badge>}>
+        <div className="text-sm space-y-3">
+          <p data-testid="text-entry-instructions">{property.entryInstructions}</p>
+          {property.accessNotes && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Access Notes</p>
+              <p>{property.accessNotes}</p>
+            </div>
+          )}
+          {(property.wifiNetwork || property.wifiPassword) && (
+            <div data-testid="text-property-wifi">
+              <p className="text-xs font-medium text-muted-foreground">Wi-Fi</p>
+              <p>{property.wifiNetwork}{property.wifiNetwork && property.wifiPassword && " · "}{property.wifiPassword && <span className="font-mono">{property.wifiPassword}</span>}</p>
+            </div>
+          )}
+          {parseHouseCodes(property.houseCodes).length > 0 && (
+            <div data-testid="text-property-codes">
+              <p className="text-xs font-medium text-muted-foreground">Other codes</p>
+              {parseHouseCodes(property.houseCodes).map((c, i) => <p key={i}>{c.label}: <span className="font-mono">{c.code}</span></p>)}
+            </div>
+          )}
+          {property.parkingNotes && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Parking</p>
+              <p className="whitespace-pre-wrap">{property.parkingNotes}</p>
+            </div>
+          )}
+          {property.listingUrl && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Listing (cleaners get an Open listing button)</p>
+              <a href={property.listingUrl} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">{property.listingUrl}</a>
+            </div>
+          )}
+          {property.linkGroup && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Same house as</p>
+              <p>{property.linkGroup} <span className="text-muted-foreground">· deep cleaning is shared with listings in this group</span></p>
+            </div>
+          )}
+          {property.houseNotes && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Good to know (cleaners see this)</p>
+              <p className="whitespace-pre-wrap">{property.houseNotes}</p>
+            </div>
+          )}
+        </div>
+      </Section>
+
+      {property.supplyNotes && (
+        <Section id="supply-notes" title="Supply Notes">
+          <p className="text-sm">{property.supplyNotes}</p>
+        </Section>
+      )}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <Section id="address" title="Address">
           <div className="flex items-start gap-2 text-sm">
@@ -168,51 +225,6 @@ export default function PropertyDetailPage() {
       <Fold id="upkeep" label="Deep cleaning & hot tub"><UpkeepCard propertyId={propertyId} /></Fold>
       <Fold id="services" label="Services & Add-ons"><ServiceSettings propertyId={propertyId} /></Fold>
       <Fold id="invoices" label="Invoices"><PropertyInvoices propertyId={propertyId} /></Fold>
-
-      {/* Sensitive entry instructions — visually flagged */}
-      <Section id="entry" title="Entry Instructions" className="border-status-partial/40 bg-status-partial-bg/30"
-        icon={<KeyRound className="h-4 w-4 text-status-partial" />}
-        badge={<Badge variant="outline" className="ml-1 border-status-partial/50 text-status-partial">Sensitive</Badge>}>
-        <div className="text-sm space-y-3">
-          <p data-testid="text-entry-instructions">{property.entryInstructions}</p>
-          {property.accessNotes && (
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Access Notes</p>
-              <p>{property.accessNotes}</p>
-            </div>
-          )}
-          {(property.wifiNetwork || property.wifiPassword) && (
-            <div data-testid="text-property-wifi">
-              <p className="text-xs font-medium text-muted-foreground">Wi-Fi</p>
-              <p>{property.wifiNetwork}{property.wifiNetwork && property.wifiPassword && " · "}{property.wifiPassword && <span className="font-mono">{property.wifiPassword}</span>}</p>
-            </div>
-          )}
-          {parseHouseCodes(property.houseCodes).length > 0 && (
-            <div data-testid="text-property-codes">
-              <p className="text-xs font-medium text-muted-foreground">Other codes</p>
-              {parseHouseCodes(property.houseCodes).map((c, i) => <p key={i}>{c.label}: <span className="font-mono">{c.code}</span></p>)}
-            </div>
-          )}
-          {property.parkingNotes && (
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Parking</p>
-              <p className="whitespace-pre-wrap">{property.parkingNotes}</p>
-            </div>
-          )}
-          {property.houseNotes && (
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Good to know (cleaners see this)</p>
-              <p className="whitespace-pre-wrap">{property.houseNotes}</p>
-            </div>
-          )}
-        </div>
-      </Section>
-
-      {property.supplyNotes && (
-        <Section id="supply-notes" title="Supply Notes">
-          <p className="text-sm">{property.supplyNotes}</p>
-        </Section>
-      )}
 
       <Section id="photos" title="Photos">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

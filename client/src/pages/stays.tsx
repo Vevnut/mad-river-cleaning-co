@@ -140,7 +140,7 @@ function layoutBars(propertyStays: Stay[], daysISO: string[]): { bars: Bar[]; la
 }
 
 export default function StaysPage() {
-  const [view, setView] = useState<ViewMode>("week");
+  const [view, setView] = useState<ViewMode>("month");
   const [anchor, setAnchor] = useState(() => new Date());
   const [propertyFilter, setPropertyFilter] = useState<string>("all");
   const [platformFilter, setPlatformFilter] = useState<string>("all");
@@ -466,7 +466,7 @@ export default function StaysPage() {
                           <PopoverContent className="w-72 space-y-3 p-3 text-sm" align="start" data-testid={`popover-stay-${stay.id}`}>
                             <div>
                               <p className="font-semibold">{stay.guestName}</p>
-                              <p className="text-xs text-muted-foreground">{formatDateRange(stay.checkInDate, stay.checkOutDate)}{stay.checkOutTime ? ` · Out ${stay.checkOutTime}` : ""} · {nights} night{nights === 1 ? "" : "s"} · {PLATFORM_LABELS[platform]}{stay.status === "tentative" ? " · Tentative" : ""}</p>
+                              <p className="text-xs text-muted-foreground">{formatDateRange(stay.checkInDate, stay.checkOutDate)}{stay.checkInTime ? ` · Early in ${stay.checkInTime}` : ""}{stay.checkOutTime ? ` · Out ${stay.checkOutTime}` : ""} · {nights} night{nights === 1 ? "" : "s"} · {PLATFORM_LABELS[platform]}{stay.status === "tentative" ? " · Tentative" : ""}</p>
                               {conflict && <p className="mt-1 text-xs font-medium text-destructive">Double-booked with another stay</p>}
                             </div>
                             {job ? <div className="rounded-md border bg-muted/40 p-2">

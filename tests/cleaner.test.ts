@@ -102,7 +102,7 @@ try {
   const d = await call(annT, "GET", `/api/cleaner/jobs/${annJob}`);
   await check("job detail shows how to get in", d.body.property.entryInstructions === "Lockbox 4321 on the back door" && d.body.property.accessNotes === "Park in the gravel lot");
   await check("job detail shows supplies and beds but not the customer's name", d.body.property.supplyNotes.includes("towels") && "king" in d.body.property.beds && !("customerName" in d.body));
-  await check("job detail shows the job notes and checklist", d.body.notes === "Please water the plants" && d.body.checklistItems.length === 2);
+  await check("job detail shows the checklist but not the customer-visible job notes", d.body.notes === undefined && !JSON.stringify(d.body).includes("Please water the plants") && d.body.checklistItems.length === 2);
   await check("no price, internal notes or customer contact details", !d.text.includes("777.77") && !d.text.includes("SECRET-INTERNAL")
     && !d.text.includes("owner-secret@") && !d.text.includes("555-0199") && !("price" in d.body));
   await check("staff don't see pay", d.body.pay === null);

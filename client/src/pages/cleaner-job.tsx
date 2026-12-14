@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ArrowLeft, BedDouble, Car, Check, ChevronDown, Clock, Copy, Flag, Info, KeyRound, ListChecks, MapPin, Navigation, Package, Phone, PlayCircle, StickyNote, Wifi } from "lucide-react";
+import { AlarmClock, ArrowLeft, Award, BedDouble, Car, Check, ChevronDown, Clock, Copy, ExternalLink, Flag, Info, KeyRound, ListChecks, MapPin, Navigation, Package, Phone, PlayCircle, StickyNote, Wifi } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -150,7 +150,15 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
       <Steps steps={steps} />
 
       {job.cleanerNotes && <Section icon={<StickyNote className="h-4 w-4 text-primary" />} title="From the office"><Text>{job.cleanerNotes}</Text></Section>}
-      {job.notes && <Section icon={<StickyNote className="h-4 w-4 text-primary" />} title="Notes for this job"><Text>{job.notes}</Text></Section>}
+      {(job.timeline.earlyCheckIn || job.timeline.checkOut) && <div className="flex items-start gap-2 rounded-md border border-status-overdue/40 bg-status-overdue-bg p-3 text-sm font-medium text-status-overdue" data-testid="cleaner-timeline">
+        <AlarmClock className="mt-0.5 h-4 w-4 shrink-0" />
+        <div>{job.timeline.checkOut && <p>Guests check out: {formatTime(job.timeline.checkOut)}</p>}
+          {job.timeline.earlyCheckIn && <p>Guests arrive early: {formatTime(job.timeline.earlyCheckIn)}</p>}</div>
+      </div>}
+      {job.inspection && <Section icon={<Award className="h-4 w-4 text-primary" />} title="Inspection">
+        <p className="text-base font-semibold" data-testid="text-inspection-grade">{job.inspection.percent}% passed</p>
+        <p className="text-muted-foreground">{job.inspection.passed} of {job.inspection.inspected} checked items passed.</p>
+      </Section>}
 
       {/* Job info: where, how to get in, guests, the house. Open before starting, tucked away after. */}
       <Card data-testid="card-job-info">
@@ -171,6 +179,9 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
               </Button>
               {officePhone && <Button asChild variant="outline" className="h-11 gap-1.5"><a href={`tel:${dial(officePhone)}`}><Phone className="h-4 w-4" /> Call office</a></Button>}
             </div>
+            {p.listingUrl && <Button asChild variant="outline" className="h-11 w-full gap-1.5" data-testid="link-cleaner-listing">
+              <a href={p.listingUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open listing</a>
+            </Button>}
           </div>
           <div className="space-y-1 border-t pt-3">
             <p className="flex items-center gap-2 font-medium"><KeyRound className="h-4 w-4 text-primary" />Getting in</p>

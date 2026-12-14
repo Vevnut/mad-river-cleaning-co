@@ -50,6 +50,7 @@ const formSchema = z.object({
   checkInDate: z.string().min(1, "Check-in date is required"),
   checkOutDate: z.string().min(1, "Check-out date is required"),
   checkOutTime: z.string().optional(),
+  checkInTime: z.string().optional(),
   status: z.enum(["confirmed", "tentative", "canceled"]),
   notes: z.string().nullable().optional(),
 }).refine((v) => v.checkOutDate > v.checkInDate, {
@@ -70,6 +71,7 @@ function defaults(initialDate?: string, initialPropertyId?: number): FormValues 
     checkInDate: checkIn,
     checkOutDate: addDaysISO(checkIn, 3),
     checkOutTime: "",
+    checkInTime: "",
     status: "confirmed",
     notes: "",
   };
@@ -114,6 +116,7 @@ export function StayFormDialog({
         checkInDate: editStay.checkInDate,
         checkOutDate: editStay.checkOutDate,
         checkOutTime: editStay.checkOutTime ?? "",
+        checkInTime: editStay.checkInTime ?? "",
         status: editStay.status as any,
         notes: editStay.notes ?? "",
       });
@@ -133,6 +136,7 @@ export function StayFormDialog({
         checkInDate: values.checkInDate,
         checkOutDate: values.checkOutDate,
         checkOutTime: values.checkOutTime || null,
+        checkInTime: values.checkInTime || null,
         status: values.status,
         notes: values.notes || null,
       };
@@ -318,6 +322,30 @@ export function StayFormDialog({
                     </FormItem>
                   );
                 }}
+              />
+
+              <FormField
+                control={form.control}
+                name="checkInTime"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Early check-in</FormLabel>
+                    <div className="flex items-center gap-2">
+                      <FormControl>
+                        <Input type="time" className="w-36" {...field} value={field.value ?? ""} data-testid="input-stay-checkin-time" />
+                      </FormControl>
+                      {field.value && (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => field.onChange("")} data-testid="button-clear-checkin-time">
+                          Not early
+                        </Button>
+                      )}
+                    </div>
+                    <FormDescription>
+                      Only if these guests arrive early. The cleaner on that day's turnover sees "Guests arrive early" with this time, nothing else about the guests.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
