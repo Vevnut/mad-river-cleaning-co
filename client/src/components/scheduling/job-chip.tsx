@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import { useJobCrew } from "@/lib/job-crew";
 import { formatTime } from "@/lib/cleaner";
 import { textOn } from "@/lib/colors";
+import { useEarlyCheckIn } from "@/lib/early-check-in";
 import type { Job, Staff } from "@shared/schema";
 
 const CHIP_STYLES: Record<Job["status"], string> = {
@@ -37,7 +38,9 @@ export function JobChip({
   const color = colorOf(job);
   const place = propertyName ?? `Property #${job.propertyId}`;
   const status = STATUS_WORD[job.status];
-  const title = `${place}\n${formatTime(job.scheduledTime)} · ${job.jobType.replace("_", " ")}\n${crew}${status ? ` · ${status}` : ""}`;
+  const early = useEarlyCheckIn()(job);
+  const title = `${place}\n${formatTime(job.scheduledTime)} · ${job.jobType.replace("_", " ")}\n${crew}${status ? ` · ${status}` : ""}`
+    + (early ? `\nGuests arrive early: ${formatTime(early.time)}${early.overlaps ? " (clean runs past this)" : ""}` : "");
 
   if (compact) {
     return (
@@ -55,6 +58,7 @@ export function JobChip({
           {assigned ? initialsOf(job) : "?"}
         </span>
         <span className={cn("truncate font-semibold text-foreground", job.status === "canceled" && "line-through")}>{place}</span>
+        {early && <span className={cn("ml-auto shrink-0 font-bold", early.overlaps ? "text-status-overdue" : "text-status-partial")} aria-label={`Guests arrive early at ${formatTime(early.time)}`}>{early.overlaps ? "!" : "E"}</span>}
       </button>
     );
   }
@@ -72,6 +76,9 @@ export function JobChip({
         {formatTime(job.scheduledTime)}{status ? ` · ${status}` : ""}
       </p>
       <p className={cn("truncate font-medium", assigned ? "text-foreground/90" : "text-status-partial")}>{assigned ? crew : "Unassigned"}</p>
+      {early && <p className={cn("truncate font-semibold", early.overlaps ? "text-status-overdue" : "text-status-partial")} data-testid={`text-early-checkin-${job.id}`}>
+        {early.overlaps ? "⚠ " : ""}Early in {formatTime(early.time)}
+      </p>}
     </button>
   );
 }

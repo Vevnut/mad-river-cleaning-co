@@ -12,6 +12,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { JobChip } from "@/components/scheduling/job-chip";
+import { useEarlyCheckIn } from "@/lib/early-check-in";
 import { JobFormDialog } from "@/components/jobs/job-form-dialog";
 import { JobDetailPopover } from "@/components/scheduling/job-detail-popover";
 import { GoogleCalendarDialog, GoogleEventChip, eventsByDay, type GoogleEvent } from "@/components/scheduling/google-calendar";
@@ -289,6 +290,7 @@ function DayView({
   onOpenJob: (id: number) => void;
 }) {
   const { crewName, colorOf } = useJobCrew();
+  const earlyFor = useEarlyCheckIn();
   const iso = isoDate(date);
   const jobs = jobsByDate.get(iso) ?? [];
   const google = googleByDate.get(iso) ?? [];
@@ -339,6 +341,9 @@ function DayView({
                 <span className={crewName(job) === "Unassigned" ? "font-medium text-status-partial" : "font-medium"}>{crewName(job)}</span>
                 <span className="text-xs capitalize text-muted-foreground"> &middot; {job.jobType.replace("_", " ")} &middot; {job.durationMinutes} min</span>
               </p>
+              {earlyFor(job) && <p className={`text-xs font-semibold ${earlyFor(job)!.overlaps ? "text-status-overdue" : "text-status-partial"}`}>
+                Guests arrive early: {formatTime(earlyFor(job)!.time)}{earlyFor(job)!.overlaps ? " · the clean runs past this. Start earlier or shorten it." : ""}
+              </p>}
             </div>
             <StatusBadge status={job.status} />
           </div>

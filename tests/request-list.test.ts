@@ -199,6 +199,16 @@ try {
   check("copying again adds nothing", (await call(owner, "POST", `/api/inspections/${nextJob}/copy-last`, {})).body.added === 0);
   check("a house with no inspection list says so", (await call(owner, "POST", `/api/inspections/${made.body.id}/copy-last`, {})).status === 404);
   check("cleaners can't copy inspection lists", (await call(a, "POST", `/api/inspections/${nextJob}/copy-last`, {})).status === 403);
+
+  // ---- early check-in on the schedule ----
+  const { earlyCheckIn } = await import("../shared/early-check-in");
+  const jb = { propertyId: 1, scheduledDate: "2026-12-20", scheduledTime: "11:00", durationMinutes: 180 };
+  const st = (o: any) => ({ propertyId: 1, checkInDate: "2026-12-20", checkInTime: "13:00", status: "confirmed", ...o });
+  check("a clean running past an early check-in is flagged", earlyCheckIn(jb, [st({})])?.overlaps === true && earlyCheckIn(jb, [st({})])?.time === "13:00");
+  check("a clean that ends in time isn't", earlyCheckIn({ ...jb, durationMinutes: 120 }, [st({})])?.overlaps === false);
+  check("no early check-in, nothing shown", earlyCheckIn(jb, [st({ checkInTime: null })]) === null);
+  check("other houses, days and canceled stays don't count", earlyCheckIn(jb, [st({ propertyId: 2 }), st({ checkInDate: "2026-12-21" }), st({ status: "canceled" })]) === null);
+  check("the earliest arrival wins", earlyCheckIn(jb, [st({ checkInTime: "15:00" }), st({ checkInTime: "12:30" })])?.time === "12:30");
   console.log(`${count} request-list checks passed.`);
 } finally {
   server.close();

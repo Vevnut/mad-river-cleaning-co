@@ -13,6 +13,8 @@ import type { Job, Property, ServiceChecklist } from "@shared/schema";
 import { formatMoney, formatDate } from "@/lib/format";
 import { DeleteJobButton } from "@/components/jobs/delete-job-button";
 import { grade, tickedLine, timingLine } from "@/components/jobs/job-progress";
+import { useEarlyCheckIn } from "@/lib/early-check-in";
+import { formatTime } from "@/lib/cleaner";
 
 export function JobDetailPopover({
   jobId,
@@ -25,6 +27,7 @@ export function JobDetailPopover({
 }) {
   const { toast } = useToast();
   const [, navigate] = useLocation();
+  const earlyFor = useEarlyCheckIn();
 
   const { data: job } = useQuery<Job>({
     queryKey: ["/api/jobs", jobId],
@@ -92,6 +95,12 @@ export function JobDetailPopover({
           )}
           <p className="capitalize text-muted-foreground">Type: {job.jobType.replace("_", " ")}</p>
           <p className="tabular-nums font-medium">{formatMoney(job.price)}</p>
+          {earlyFor(job) && (
+            <p className={`rounded-md p-2 text-xs font-medium ${earlyFor(job)!.overlaps ? "bg-status-overdue-bg text-status-overdue" : "bg-status-partial-bg text-status-partial"}`} data-testid="text-popover-early-checkin">
+              Guests arrive early: {formatTime(earlyFor(job)!.time)}
+              {earlyFor(job)!.overlaps ? `. This clean (${formatTime(job.scheduledTime)}, ${job.durationMinutes} min) runs past it. Start earlier or shorten it.` : ""}
+            </p>
+          )}
           {timingLine(job) && <p className="tabular-nums" data-testid="text-popover-timing">{timingLine(job)}</p>}
           {cleaning.length > 0 && (
             <div className="space-y-1 rounded-md border p-2" data-testid="popover-checklist">
