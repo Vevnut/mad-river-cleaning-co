@@ -85,7 +85,7 @@ try {
   await check("a cleaner signs in and is told they're a cleaner", !!annT && annLogin.role === "cleaner");
   for (const path of ["/api/customers", "/api/jobs", "/api/invoices", "/api/expenses", "/api/subcontractors", "/api/staff",
     "/api/settings", "/api/team/cleaners", `/api/jobs/${annJob}/photos`, "/api/stays", "/api/calendar/feed", "/api/properties", "/api/job-subcontractors",
-    "/api/supply-notes", `/api/jobs/${annJob}/photo-requests`])
+    "/api/supply-notes"])
     await check(`a cleaner can't open ${path}`, (await call(annT, "GET", path)).status === 403);
   await check("a cleaner can't create accounts", (await call(annT, "POST", "/api/team", { email: "evil@example.test", password: "Evil-test-only-123" })).status === 403);
   await check("a cleaner can't create cleaner logins", (await call(annT, "POST", "/api/team/cleaners", { email: "e@example.test", password: annPw, staffId: ann })).status === 403);
@@ -126,29 +126,14 @@ try {
   await check("the office sees it on the Supplies page list", officeNotes.some((n: any) => n.jobId === annJob && n.notes === "Out of dish soap" && n.cleaner === "Ann Cleaner"));
   await check("and on the job itself", (await call(owner, "GET", `/api/jobs/${annJob}`)).body.supplyNotes === "Out of dish soap");
 
-  // ---- Photo requests from the office ----
+  // ---- Final walkthrough photo is required; photo requests are gone ----
   const reqJob = await job(ann, day(1));
-  await check("the office can't add an empty request", (await call(owner, "POST", `/api/jobs/${reqJob}/photo-requests`, { note: " " })).status === 400);
-  const reqs = (await call(owner, "POST", `/api/jobs/${reqJob}/photo-requests`, { note: "Hot tub cover" })).body;
-  const reqId = reqs[0].id;
-  await check("the office asks for a photo on a job", reqs.length === 1 && reqs[0].note === "Hot tub cover" && reqs[0].photos === 0);
-  const rd = (await call(annT, "GET", `/api/cleaner/jobs/${reqJob}`)).body;
-  await check("the cleaner sees the request on their job", rd.photoRequests.length === 1 && rd.photoRequests[0].note === "Hot tub cover");
-  const benEarly = (await login("ben@example.test", benPw)).token;
-  await check("another cleaner can't see or answer it", (await call(benEarly, "GET", `/api/cleaner/jobs/${reqJob}/photo-requests`)).status === 404
-    && (await upload(benEarly, `/api/cleaner/jobs/${reqJob}/photos?section=request&request=${reqId}`)).status === 404);
+  const noFinal = await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`);
+  await check("the job can't be finished without a final walkthrough photo", noFinal.status === 409 && noFinal.body.message.includes("Final Walkthrough"));
+  await check("there's no photo-request section any more", (await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=request`)).status === 400);
+  await check("the cleaner's job has no photo requests", !("photoRequests" in (await call(annT, "GET", `/api/cleaner/jobs/${reqJob}`)).body));
   assert.equal((await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=final_walkthrough`)).status, 201);
-  const blocked = await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`);
-  await check("the job can't be finished until the requested photo is added", blocked.status === 409 && blocked.body.message.includes("Hot tub cover"));
-  await check("a request photo must name a request on this job", (await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=request`)).status === 404
-    && (await upload(annT, `/api/cleaner/jobs/${annJob}/photos?section=request&request=${reqId}`)).status === 404);
-  const answer = await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=request&request=${reqId}`);
-  await check("the cleaner answers the request with a photo", answer.status === 201 && (await answer.json()).requestId === reqId);
-  await check("the office sees it answered", (await call(owner, "GET", `/api/jobs/${reqJob}/photo-requests`)).body[0].photos === 1);
-  await check("a request with photos can't be removed", (await call(owner, "DELETE", `/api/photo-requests/${reqId}`)).status === 409);
-  await check("now the job can be finished", (await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`)).body.status === "completed");
-  const spare = (await call(owner, "POST", `/api/jobs/${reqJob}/photo-requests`, { note: "Spare" })).body.find((r: any) => r.note === "Spare");
-  await check("an unanswered request can be removed", (await call(owner, "DELETE", `/api/photo-requests/${spare.id}`)).status === 204);
+  await check("with the photo, the job can be finished", (await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`)).body.status === "completed");
 
   const ticked = await call(annT, "PATCH", `/api/cleaner/jobs/${annJob}/checklist/${item1}`, { isCompleted: true });
   await check("a cleaner checks off a checklist item", ticked.status === 200 && ticked.body.checklist.done === 1);

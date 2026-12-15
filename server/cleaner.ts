@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { credentials, createAccount, setPassword, endSessions } from "./auth";
 import { subcontractorPay } from "./subcontractors";
-import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto, listPhotoRequests, openPhotoRequests } from "./job-photos";
+import { photoUpload, listJobPhotos, addJobPhoto, findJobPhoto, sendJobPhoto, deleteJobPhoto } from "./job-photos";
 import { parseHouseCodes } from "@shared/house-codes";
 import { mirrorUpkeep, tasksFor } from "./upkeep";
 import { supplyRow, SUPPLY_SELECT, setSupplyLevel, levelSchema } from "./supplies";
@@ -105,7 +105,6 @@ async function detail(r: any, m: Me) {
       .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required), section: k.section ?? "" })),
     startedAt: r.started_at ?? null,
     // Photos the office asked for on this job; each needs one before the cleaner can finish.
-    photoRequests: (await listPhotoRequests(r.id)).map(({ id, note, photos }) => ({ id, note, photos })),
     // At least one is needed before the cleaner can finish.
     finalPhotos: Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n),
     upkeep: await upkeepFor(r, m),
@@ -291,10 +290,6 @@ export function registerCleaner(app: Express) {
     // And a photo of the finished clean.
     if (r.status !== "completed" && !Number((await db.get("SELECT count(*) n FROM job_photos WHERE job_id=? AND section='final_walkthrough'", r.id))!.n))
       fail(409, "Add at least one Final Walkthrough photo of the finished clean first.");
-    // And every photo the office asked for.
-    const asked = r.status !== "completed" ? await openPhotoRequests(r.id) : [];
-    if (asked.length)
-      fail(409, `Add the photo${asked.length === 1 ? "" : "s"} the office asked for: ${asked.slice(0, 5).map(a => a.note).join("; ")}${asked.length > 5 ? ` and ${asked.length - 5} more` : ""}.`);
     // Completing never invoices: billing stays with the office.
     // Only the request that actually completes it emails the office (no double email on a double tap).
     const now = new Date().toISOString();
@@ -311,13 +306,8 @@ export function registerCleaner(app: Express) {
   app.post("/api/cleaner/jobs/:id/photos", photoUpload, async (req, res) => {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
     if (req.query.section === "inspection") fail(403, "Inspection photos are added by the office.");
-    const { createdBy, ...photo } = await addJobPhoto(r.id, String(req.query.section || ""), req.body, req.query.name, m.email, req.query.request);
+    const { createdBy, ...photo } = await addJobPhoto(r.id, String(req.query.section || ""), req.body, req.query.name, m.email);
     res.status(201).json({ ...photo, mine: true });
-  });
-
-  app.get("/api/cleaner/jobs/:id/photo-requests", async (req, res) => {
-    const m = await me(res), r = await myJob(m, Number(req.params.id));
-    res.json((await listPhotoRequests(r.id)).map(({ id, jobId, note, photos }) => ({ id, jobId, note, photos })));
   });
 
   app.get("/api/cleaner/job-photos/:id/file", async (req, res) => sendJobPhoto(res, await myPhoto(await me(res), Number(req.params.id))));

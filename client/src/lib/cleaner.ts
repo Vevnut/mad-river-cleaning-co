@@ -27,7 +27,6 @@ export type CleanerJob = CleanerJobSummary & {
     wifiNetwork: string | null; wifiPassword: string | null; parkingNotes: string | null; houseNotes: string | null;
   };
   checklistItems: { id: number; label: string; isCompleted: boolean; required: boolean; section: string }[];
-  photoRequests: CleanerPhotoRequest[];
   // Only times the office marked as special (HH:MM); normal check-in/out times aren't sent.
   timeline: { checkOut: string | null; earlyCheckIn: string | null };
   // The office's inspection: share of inspected checklist items that passed.
@@ -37,7 +36,6 @@ export type CleanerJob = CleanerJobSummary & {
   supplies: CleanerSupply[];
   issues: { id: number; body: string; createdAt: string; mine: boolean; resolved: boolean; fromOffice: boolean; author: string }[];
 };
-export type CleanerPhotoRequest = { id: number; note: string; photos: number };
 export type SupplyLevel = "stocked" | "low" | "very_low";
 export const SUPPLY_LEVELS: { value: SupplyLevel; label: string }[] = [{ value: "stocked", label: "Stocked" }, { value: "low", label: "Low" }, { value: "very_low", label: "Very low" }];
 export type CleanerSupply = { id: number; name: string; notes: string; level: SupplyLevel; low: boolean };

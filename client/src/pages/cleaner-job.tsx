@@ -114,20 +114,18 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
   const missingRequired = job.checklistItems.filter(i => i.required && !i.isCompleted);
   const finalPhotos = photos.filter(ph => ph.section === "final_walkthrough").length;
   const today = businessDate();
-  // Photos the office asked for that still need one: each blocks finishing, like the final walkthrough photo.
-  const openRequests = job.photoRequests.filter(r => !photos.some(ph => ph.requestId === r.id));
   const { done, total } = job.checklist;
   const checklistOk = missingRequired.length === 0 && (total === 0 || done === total);
-  const blockers = [...missingRequired.map(i => i.label), ...(finalPhotos ? [] : ["Add a Final Walkthrough photo of the finished clean"]), ...openRequests.map(r => `Photo the office asked for: ${r.note}`)];
+  const blockers = [...missingRequired.map(i => i.label), ...(finalPhotos ? [] : ["Add a Final Walkthrough photo of the finished clean"])];
 
   // Where the visit is: the first step not done yet is the current one.
-  const states = [started, checklistOk, finalPhotos > 0 && !openRequests.length, finished];
+  const states = [started, checklistOk, finalPhotos > 0, finished];
   const current = states.findIndex(s => !s);
   const state = (i: number): StepState => (states[i] ? "done" : i === current ? "current" : "todo");
   const steps = [
     { id: "step-arrive", label: "Arrive", detail: job.startedAt ? clockTime(job.startedAt) : started ? "Started" : "Start job", state: state(0) },
     { id: "step-checklist", label: "Checklist", detail: total ? `${done}/${total}` : "None", state: state(1) },
-    { id: "step-photos", label: "Photos", detail: openRequests.length ? `${openRequests.length} asked` : finalPhotos ? `${finalPhotos} final` : "Needed", state: state(2) },
+    { id: "step-photos", label: "Photos", detail: finalPhotos ? `${finalPhotos} final` : "Needed", state: state(2) },
     { id: "step-finish", label: "Finish", detail: finished ? "Done" : blockers.length ? `${blockers.length} left` : "Ready", state: state(3) },
   ];
 

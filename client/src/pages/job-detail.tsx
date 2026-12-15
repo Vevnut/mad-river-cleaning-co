@@ -573,13 +573,12 @@ export default function JobDetailPage() {
         </Card>
       )}
 
-      {/* Photo requests for the cleaner, then damage and final walkthrough photos (private to the workspace) */}
+      {/* Damage, final walkthrough and inspection photos (private to the workspace) */}
       <JobPhotos
         jobId={job.id}
         damageNotes={job.damageNotes ?? null}
         onSaveDamageNotes={(damageNotes) => updateJob.mutate({ damageNotes })}
         saving={updateJob.isPending}
-        manageRequests
         inspection
       />
     </div>
