@@ -16,7 +16,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { JobPhotos, type Photo } from "@/components/jobs/job-photos";
 import { businessDate, formatMoney } from "@/lib/format";
 import { type CleanerJob, type CleanerMe, LIVE, addressLine, bathsLine, bedsLine, clockTime, dial, elapsed, formatDay, formatTime, jobTypeLabel, mapsUrl } from "@/lib/cleaner";
-import { DeepCleanSection, HouseSuppliesSection, IssuesSection } from "@/components/cleaner/job-extras";
+import { DeepCleanSection, HouseSuppliesSection } from "@/components/cleaner/job-extras";
 import { groupByRoom } from "@shared/checklist";
 
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
@@ -260,7 +260,6 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
         />
       </div>
 
-      <IssuesSection job={job} send={sendExtra} busy={extra.isPending} />
       <div id="step-finish" />
 
       {!job.canEdit && <p className="text-center text-sm text-muted-foreground">This job has been invoiced, so it can't be changed. Contact the office if something's wrong.</p>}

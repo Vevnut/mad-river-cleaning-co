@@ -3,7 +3,7 @@ import { useParams, Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, Home, Building2, Clock, User, DollarSign, Plus, X,
-  CheckCircle2, Play, Ban, ListChecks, Receipt, Package,
+  CheckCircle2, Play, Ban, ListChecks, Receipt,
 } from "lucide-react";
 import type { Job, Property, Customer, Staff, JobTemplate, ServiceChecklist } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -358,10 +358,6 @@ export default function JobDetailPage() {
               </div>
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">Duration (minutes)</label>
-              <Input type="number" step={15} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} data-testid="input-detail-duration" />
-            </div>
-            <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1">Assigned Staff <span className="font-normal">(saves when you pick)</span></label>
               <Select value={assignedStaffId} onValueChange={(v) => { setAssignedStaffId(v); updateJob.mutate({ assignedStaffId: v === "none" ? null : Number(v) }); }}>
                 <SelectTrigger data-testid="select-detail-staff">
@@ -524,8 +520,7 @@ export default function JobDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Notes: internal vs customer-visible */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Internal notes: staff only */}
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Internal Notes</CardTitle>
@@ -544,34 +539,8 @@ export default function JobDetailPage() {
             </Button>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Customer-Visible Notes</CardTitle>
-            <p className="text-xs text-muted-foreground">Shown to the customer on invoices. Cleaners don't see these; use Notes for the cleaner.</p>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <Textarea
-              value={customerNotes}
-              onChange={(e) => setCustomerNotes(e.target.value)}
-              rows={3}
-              className="text-sm"
-              data-testid="textarea-customer-notes-detail"
-            />
-            <Button size="sm" variant="outline" onClick={handleSaveNotes} disabled={updateJob.isPending} data-testid="button-save-customer-notes">
-              Save Notes
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-
       <JobSubcontractor jobId={job.id} jobPrice={job.price} jobDate={job.scheduledDate} />
 
-      {job.supplyNotes && (
-        <Card data-testid="card-cleaner-supply-notes">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Package className="h-4 w-4 text-primary" />Supply notes from the cleaner</CardTitle></CardHeader>
-          <CardContent><p className="whitespace-pre-wrap text-sm">{job.supplyNotes}</p></CardContent>
-        </Card>
-      )}
 
       {/* Damage, final walkthrough and inspection photos (private to the workspace) */}
       <JobPhotos

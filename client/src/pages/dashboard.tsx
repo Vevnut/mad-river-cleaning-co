@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useJobCrew } from "@/lib/job-crew";
-import { CleanerMessagesCard, TimeOffCard } from "@/components/jobs/cleaner-activity";
+import { TimeOffCard } from "@/components/jobs/cleaner-activity";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
@@ -106,7 +106,6 @@ export default function DashboardPage({ onNewCustomer, onNewProperty }: Dashboar
         </div>
       </div>
 
-      <CleanerMessagesCard />
       <TimeOffCard today={businessDate()} />
 
       {/* KPI cards */}
