@@ -26,7 +26,7 @@ const turnoverTemplate = () => db.get("SELECT * FROM job_templates WHERE job_typ
 export async function applyChecklist(jobId: number, opts: { replace?: boolean } = {}) {
   const job = await db.get("SELECT id, property_id, job_template_id FROM jobs WHERE id=?", jobId);
   if (!job) return 0;
-  const existing = await db.get("SELECT count(*) n, count(*) FILTER (WHERE is_completed=1) done FROM service_checklists WHERE job_id=?", jobId);
+  const existing = await db.get("SELECT count(*) n, count(*) FILTER (WHERE is_completed=1) done FROM service_checklists WHERE job_id=? AND inspection_only=0", jobId);
   if (Number(existing!.n) > 0 && (!opts.replace || Number(existing!.done) > 0)) return 0;
   let items: { label: string; required: boolean; section: string }[] = (await db.all("SELECT label, required, section FROM property_checklist_items WHERE property_id=? ORDER BY sort_order, id", job.property_id))
     .map(r => ({ label: r.label, required: !!Number(r.required), section: r.section ?? "" }));
@@ -34,7 +34,7 @@ export async function applyChecklist(jobId: number, opts: { replace?: boolean } 
     const t = job.job_template_id ? await db.get("SELECT * FROM job_templates WHERE id=?", job.job_template_id) : await turnoverTemplate();
     items = templateChecklist(t?.default_checklist).map(x => ({ ...x, required: false }));
   }
-  if (opts.replace) await db.run("DELETE FROM service_checklists WHERE job_id=?", jobId);
+  if (opts.replace) await db.run("DELETE FROM service_checklists WHERE job_id=? AND inspection_only=0", jobId);
   for (let i = 0; i < items.length; i++) { const it = items[i];
     await db.run("INSERT INTO service_checklists (job_id,label,is_completed,sort_order,required,section) VALUES (?,?,0,?,?,?)", jobId, it.label, i, it.required ? 1 : 0, it.section); }
   return items.length;

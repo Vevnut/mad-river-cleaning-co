@@ -43,8 +43,9 @@ export function JobDetailPopover({
     enabled: !!job,
   });
   const { data: checklist = [] } = useQuery<ServiceChecklist[]>({ queryKey: ["/api/jobs", jobId, "checklist"], enabled: open && !!jobId });
-  const done = checklist.filter((c) => c.isCompleted).length;
   const result = grade(checklist);
+  const cleaning = checklist.filter((c) => !c.inspectionOnly), failedChecks = checklist.filter((c) => c.inspectionOnly && c.inspectionPassed === 0);
+  const done = cleaning.filter((c) => c.isCompleted).length;
   const { crewName } = useJobCrew();
 
   const statusMutation = useMutation({
@@ -92,11 +93,11 @@ export function JobDetailPopover({
           <p className="capitalize text-muted-foreground">Type: {job.jobType.replace("_", " ")}</p>
           <p className="tabular-nums font-medium">{formatMoney(job.price)}</p>
           {timingLine(job) && <p className="tabular-nums" data-testid="text-popover-timing">{timingLine(job)}</p>}
-          {checklist.length > 0 && (
+          {cleaning.length > 0 && (
             <div className="space-y-1 rounded-md border p-2" data-testid="popover-checklist">
-              <p className="flex items-center gap-1.5 text-xs font-medium"><ListChecks className="h-3.5 w-3.5" />Checklist {done}/{checklist.length}{result ? ` · inspection ${result.percent}%` : ""}</p>
+              <p className="flex items-center gap-1.5 text-xs font-medium"><ListChecks className="h-3.5 w-3.5" />Checklist {done}/{cleaning.length}{result ? ` · inspection ${result.percent}%` : ""}</p>
               <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs">
-                {checklist.map((c) => (
+                {cleaning.map((c) => (
                   <li key={c.id} className="flex items-baseline gap-1.5">
                     <Check className={`h-3 w-3 shrink-0 ${c.isCompleted ? "text-status-completed" : "invisible"}`} />
                     <span className={`flex-1 ${c.isCompleted ? "line-through text-muted-foreground" : ""}`}>{c.label}</span>
@@ -105,6 +106,7 @@ export function JobDetailPopover({
                   </li>
                 ))}
               </ul>
+              {failedChecks.length > 0 && <p className="text-xs font-medium text-status-overdue">Inspection failed: {failedChecks.map((c) => c.label).join("; ")}</p>}
             </div>
           )}
           {job.internalNotes && (

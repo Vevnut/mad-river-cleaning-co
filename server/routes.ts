@@ -1,5 +1,6 @@
 import { registerFullBackup } from "./full-backup";
 import type { Express } from "express";
+import { db } from "./db";
 import { endLinkedSessions } from "./auth";
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
@@ -535,6 +536,24 @@ export async function registerRoutes(
     const item = await storage.updateChecklistItem(Number(req.params.id), data);
     if (!item) return res.status(404).json({ message: "Checklist item not found" });
     res.json(item);
+  });
+
+  // Copy the inspection list from the latest other job at the same house that has one.
+  app.post("/api/inspections/:id/copy-last", async (req, res) => {
+    const job = await db.get("SELECT id, property_id FROM jobs WHERE id=?", Number(req.params.id) || 0);
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    const src = await db.get(`SELECT j.id FROM jobs j WHERE j.property_id=? AND j.id<>?
+      AND EXISTS (SELECT 1 FROM service_checklists k WHERE k.job_id=j.id AND k.inspection_only=1)
+      ORDER BY j.scheduled_date DESC, j.id DESC LIMIT 1`, job.property_id, job.id);
+    if (!src) return res.status(404).json({ message: "No earlier inspection list at this house yet. Add items here and the next job can copy them." });
+    const have = new Set((await db.all("SELECT label FROM service_checklists WHERE job_id=? AND inspection_only=1", job.id)).map((r: any) => r.label));
+    const items = (await db.all("SELECT label, section FROM service_checklists WHERE job_id=? AND inspection_only=1 ORDER BY sort_order, id", src.id)).filter((r: any) => !have.has(r.label));
+    const start = Number((await db.get("SELECT coalesce(max(sort_order), -1) m FROM service_checklists WHERE job_id=?", job.id))!.m) + 1;
+    await db.tx(async () => {
+      for (let i = 0; i < items.length; i++) { const it = items[i];
+        await db.run("INSERT INTO service_checklists (job_id,label,is_completed,sort_order,required,section,inspection_only) VALUES (?,?,0,?,0,?,1)", job.id, it.label, start + i, it.section ?? ""); }
+    });
+    res.status(201).json({ added: items.length });
   });
 
   app.delete("/api/checklist-items/:id", async (req, res) => {

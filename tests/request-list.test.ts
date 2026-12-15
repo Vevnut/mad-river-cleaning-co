@@ -171,6 +171,34 @@ try {
   check("a job from the template gets its rooms", items.length === 2 && items[0].section === "Kitchen" && items[1].section === "");
   check("making a template doesn't touch existing invoices", (await call(owner, "GET", `/api/invoices/${inv.body.id}`)).body.total === inv.body.total);
 
+
+  // ---- the job's own inspection list ----
+  const ij = await db.insertId(`INSERT INTO jobs (property_id, customer_id, job_type, scheduled_date, scheduled_time, duration_minutes, assigned_staff_id, status, price, rate_type)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`, half.id, half.customer_id, "turnover", day(2), "10:00", 120, ann, "scheduled", 200, "custom");
+  await db.run("DELETE FROM service_checklists WHERE job_id=?", ij);
+  await db.run("INSERT INTO service_checklists (job_id,label,is_completed,sort_order,required,section) VALUES (?,?,0,0,1,'')", ij, "Mop floors");
+  const cover = await call(owner, "POST", "/api/checklist-items", { jobId: ij, label: "Hot tub cover locked", isCompleted: false, sortOrder: 1, inspectionOnly: true, required: true });
+  check("the office adds an inspection-only item", cover.status === 201 && cover.body.inspectionOnly === true);
+  j = (await call(a, "GET", `/api/cleaner/jobs/${ij}`)).body;
+  check("cleaners don't see inspection items", j.checklistItems.length === 1 && j.checklistItems[0].label === "Mop floors" && !JSON.stringify(j).includes("Hot tub cover"));
+  check("they don't count in the cleaner's progress", j.checklist.total === 1);
+  check("a cleaner can't tick an inspection item", (await call(a, "PATCH", `/api/cleaner/jobs/${ij}/checklist/${cover.body.id}`, { isCompleted: true })).status === 404);
+  const mop = j.checklistItems[0].id;
+  await call(a, "PATCH", `/api/cleaner/jobs/${ij}/checklist/${mop}`, { isCompleted: true });
+  await call(a, "POST", `/api/cleaner/jobs/${ij}/photos?section=final_walkthrough&name=f.jpg`, jpeg, { "Content-Type": "image/jpeg" });
+  check("a required inspection item doesn't block the cleaner finishing", (await call(a, "POST", `/api/cleaner/jobs/${ij}/complete`)).status === 200);
+  await call(owner, "PATCH", `/api/checklist-items/${cover.body.id}`, { inspectionPassed: 0 });
+  await call(owner, "PATCH", `/api/checklist-items/${mop}`, { inspectionPassed: 1 });
+  j = (await call(a, "GET", `/api/cleaner/jobs/${ij}`)).body;
+  check("inspection items count in the grade", j.inspection.percent === 50 && j.inspection.inspected === 2);
+  const nextJob = await db.insertId(`INSERT INTO jobs (property_id, customer_id, job_type, scheduled_date, scheduled_time, duration_minutes, assigned_staff_id, status, price, rate_type)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`, half.id, half.customer_id, "turnover", day(9), "10:00", 120, ann, "scheduled", 200, "custom");
+  const copied = await call(owner, "POST", `/api/inspections/${nextJob}/copy-last`, {});
+  const nextItems = (await call(owner, "GET", `/api/jobs/${nextJob}/checklist`)).body.filter((x: any) => x.inspectionOnly);
+  check("the next job copies the house's last inspection list, fresh", copied.body.added === 1 && nextItems.length === 1 && nextItems[0].label === "Hot tub cover locked" && nextItems[0].inspectionPassed === null);
+  check("copying again adds nothing", (await call(owner, "POST", `/api/inspections/${nextJob}/copy-last`, {})).body.added === 0);
+  check("a house with no inspection list says so", (await call(owner, "POST", `/api/inspections/${made.body.id}/copy-last`, {})).status === 404);
+  check("cleaners can't copy inspection lists", (await call(a, "POST", `/api/inspections/${nextJob}/copy-last`, {})).status === 403);
   console.log(`${count} request-list checks passed.`);
 } finally {
   server.close();

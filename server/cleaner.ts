@@ -42,8 +42,8 @@ export async function me(res: Response): Promise<Me> {
 // A job is "theirs" when they're its assigned staff member or its subcontractor.
 const JOBS = `SELECT j.*, p.name property_name, p.address_line1, p.address_line2, p.city, p.state, p.zip,
     a.subcontractor_id sub_id, a.pay sub_pay,
-    (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id) checklist_total,
-    (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id AND k.is_completed=1) checklist_done,
+    (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id AND k.inspection_only=0) checklist_total,
+    (SELECT count(*) FROM service_checklists k WHERE k.job_id=j.id AND k.inspection_only=0 AND k.is_completed=1) checklist_done,
     (SELECT count(*) FROM job_issues i WHERE i.job_id=j.id AND i.from_office=1 AND i.seen_at IS NULL) unread_messages
   FROM jobs j JOIN properties p ON p.id=j.property_id JOIN customers c ON c.id=j.customer_id
   LEFT JOIN job_subcontractors a ON a.job_id=j.id
@@ -101,7 +101,7 @@ async function detail(r: any, m: Me) {
       entryInstructions: p.entry_instructions, accessNotes: p.access_notes, supplyNotes: p.supply_notes,
       wifiNetwork: p.wifi_network ?? null, wifiPassword: p.wifi_password ?? null, parkingNotes: p.parking_notes ?? null, houseNotes: p.house_notes ?? null,
     },
-    checklistItems: (await db.all("SELECT id, label, is_completed, required, section FROM service_checklists WHERE job_id=? ORDER BY sort_order, id", r.id))
+    checklistItems: (await db.all("SELECT id, label, is_completed, required, section FROM service_checklists WHERE job_id=? AND inspection_only=0 ORDER BY sort_order, id", r.id))
       .map(k => ({ id: k.id, label: k.label, isCompleted: !!k.is_completed, required: !!Number(k.required), section: k.section ?? "" })),
     startedAt: r.started_at ?? null,
     // Photos the office asked for on this job; each needs one before the cleaner can finish.
@@ -207,7 +207,7 @@ export function registerCleaner(app: Express) {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
     const { isCompleted } = parse(checkSchema, req.body);
     const now = new Date().toISOString();
-    const info = await db.run("UPDATE service_checklists SET is_completed=?, completed_at=?, completed_by=? WHERE id=? AND job_id=?",
+    const info = await db.run("UPDATE service_checklists SET is_completed=?, completed_at=?, completed_by=? WHERE id=? AND job_id=? AND inspection_only=0",
       isCompleted ? 1 : 0, isCompleted ? now : null, isCompleted ? m.email : null, Number(req.params.itemId), r.id);
     if (!info.changes) fail(404, "Checklist item not found");
     // The first tick starts the clock if they didn't press Start.
@@ -285,7 +285,7 @@ export function registerCleaner(app: Express) {
   app.post("/api/cleaner/jobs/:id/complete", async (req, res) => {
     const m = await me(res), r = await openJob(m, Number(req.params.id));
     // Required checklist items come first. (The office can still complete a job from its side.)
-    const missing = (await db.all("SELECT label FROM service_checklists WHERE job_id=? AND required=1 AND is_completed=0 ORDER BY sort_order, id", r.id)).map(k => k.label);
+    const missing = (await db.all("SELECT label FROM service_checklists WHERE job_id=? AND inspection_only=0 AND required=1 AND is_completed=0 ORDER BY sort_order, id", r.id)).map(k => k.label);
     if (r.status !== "completed" && missing.length)
       fail(409, `Tick the required items first: ${missing.slice(0, 5).join("; ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}.`);
     // And a photo of the finished clean.

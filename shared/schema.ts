@@ -193,6 +193,8 @@ export const serviceChecklists = pgTable("service_checklists", {
   inspectionPassed: integer("inspection_passed"),
   inspectedAt: text("inspected_at"),
   inspectedBy: text("inspected_by"),
+  // On the job's inspection list only: cleaners never see it; its Pass/Fail counts in the grade.
+  inspectionOnly: flag("inspection_only").notNull().default(false),
 });
 
 export const insertServiceChecklistSchema = createInsertSchema(serviceChecklists).omit({ id: true });

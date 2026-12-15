@@ -27,7 +27,8 @@ import { JobSubcontractor } from "@/components/jobs/job-subcontractor";
 import { CleanerActivity, isOff, useTimeOff } from "@/components/jobs/cleaner-activity";
 import { groupByRoom } from "@shared/checklist";
 import { DeleteJobButton } from "@/components/jobs/delete-job-button";
-import { grade, tickedLine, timingLine } from "@/components/jobs/job-progress";
+import { tickedLine, timingLine } from "@/components/jobs/job-progress";
+import { InspectionCard } from "@/components/jobs/inspection-card";
 
 const STATUS_ORDER: Job["status"][] = ["scheduled", "in_progress", "completed", "invoiced"];
 const STATUS_LABELS: Record<Job["status"], string> = {
@@ -69,7 +70,7 @@ export default function JobDetailPage() {
   });
   const { data: staffList = [] } = useQuery<Staff[]>({ queryKey: ["/api/staff"] });
   const { data: templates = [] } = useQuery<JobTemplate[]>({ queryKey: ["/api/job-templates"] });
-  const { data: checklist = [] } = useQuery<ServiceChecklist[]>({
+  const { data: allItems = [] } = useQuery<ServiceChecklist[]>({
     queryKey: ["/api/jobs", jobId, "checklist"],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/jobs/${jobId}/checklist`);
@@ -173,6 +174,8 @@ export default function JobDetailPage() {
     onError: (err: Error) => toast({ title: "Failed to generate invoice", description: err.message, variant: "destructive" }),
   });
 
+  // The cleaning checklist; inspection-only items have their own card.
+  const checklist = allItems.filter((c) => !c.inspectionOnly);
   const completedCount = checklist.filter((c) => c.isCompleted).length;
 
   const handleSaveSchedule = () => {
@@ -403,7 +406,6 @@ export default function JobDetailPage() {
               </span>
             </CardTitle>
             {timingLine(job) && <p className="text-xs text-muted-foreground" data-testid="text-job-timing">{timingLine(job)}</p>}
-            {grade(checklist) && <p className="text-xs font-medium" data-testid="text-inspection-grade">Inspection: {grade(checklist)!.percent}% passed ({grade(checklist)!.passed} of {grade(checklist)!.inspected}) · the cleaner sees this grade</p>}
           </CardHeader>
           <CardContent className="space-y-2">
             {checklist.length === 0 ? (
@@ -493,6 +495,8 @@ export default function JobDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <InspectionCard jobId={job.id} items={allItems.filter((c) => c.inspectionOnly)} all={allItems} />
 
       {job.stayId && <p className="text-sm text-muted-foreground" data-testid="text-job-stay">
         This is the turnover cleaning for a guest stay. It moves when the stay's check-out date changes. <Link href="/stays" className="text-primary hover:underline">See stays</Link>

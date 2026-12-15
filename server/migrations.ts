@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 25;
+export const LATEST_MIGRATION = 26;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -202,6 +202,8 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
     ALTER TABLE job_photos ADD CONSTRAINT job_photos_section_check CHECK (section IN ('damage','final_walkthrough','request','inspection') AND (section = 'request') = (request_id IS NOT NULL));
     ALTER TABLE app_settings ADD COLUMN notify_job_completed bigint NOT NULL DEFAULT 1;
   ` },
+  // Inspection-only checklist items on a job: the office inspects them, cleaners never see them.
+  { version: 26, sql: `ALTER TABLE service_checklists ADD COLUMN inspection_only bigint NOT NULL DEFAULT 0 CHECK (inspection_only IN (0,1));` },
 ];
 
 // Any number for the advisory lock, as long as it's always the same one.
