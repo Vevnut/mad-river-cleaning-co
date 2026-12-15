@@ -24,6 +24,7 @@ export default function InvoiceNewPage() {
   const { data: customers = [] } = useQuery<any[]>({ queryKey: ["/api/customers"] });
   const { data: jobs = [] } = useQuery<any[]>({ queryKey: ["/api/jobs"] });
   const set = (key: string, value: any) => setForm((f: any) => ({ ...f, [key]: value }));
+  // Changing only the rate keeps the job link, so saving still marks that job invoiced.
   const applyDefaults = async (propertyId: number, rateType: string, job?: any) => {
     const version = ++loadVersion.current; setBusy(true); setError("");
     try {
@@ -36,7 +37,7 @@ export default function InvoiceNewPage() {
         else if (job.price > 0) lines.unshift({ description: "Job service", quantity: 1, unitPrice: job.price, itemType: "service", lineItemType: "manual" });
       }
       setItems(lines.map((i: any) => ({ ...i, key: crypto.randomUUID() }))); setServices(d.services);
-      setForm((f: any) => ({ ...f, propertyId, customerId: d.customerId, rateType, jobId: job?.id || null, notes: job?.customerNotes || d.notes }));
+      setForm((f: any) => ({ ...f, propertyId, customerId: d.customerId, rateType, jobId: job ? job.id : f.propertyId === propertyId ? f.jobId : null, notes: job?.customerNotes || d.notes }));
       setNotice("Property defaults loaded once. Edit or remove any charge below.");
     } catch (e: any) { setError(e.message); } finally { if (version === loadVersion.current) setBusy(false); }
   };
