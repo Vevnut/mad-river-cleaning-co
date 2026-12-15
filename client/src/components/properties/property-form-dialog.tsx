@@ -242,6 +242,34 @@ export function PropertyFormDialog({
               />
             </div>
 
+            <FormField
+              control={form.control}
+              name="entryInstructions"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Entry Instructions * <span className="text-xs text-muted-foreground">(gate codes, lockbox, keys — sensitive)</span></FormLabel>
+                  <FormControl>
+                    <Textarea {...field} rows={2} data-testid="textarea-entry-instructions" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="supplyNotes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Supply Notes</FormLabel>
+                  <FormControl>
+                    <Textarea {...field} value={field.value ?? ""} rows={2} data-testid="textarea-supply-notes" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField
                 control={form.control}
@@ -511,40 +539,12 @@ export function PropertyFormDialog({
 
             <FormField
               control={form.control}
-              name="entryInstructions"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Entry Instructions * <span className="text-xs text-muted-foreground">(gate codes, lockbox, keys — sensitive)</span></FormLabel>
-                  <FormControl>
-                    <Textarea {...field} rows={2} data-testid="textarea-entry-instructions" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
               name="accessNotes"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Access Notes</FormLabel>
                   <FormControl>
                     <Textarea {...field} value={field.value ?? ""} rows={2} data-testid="textarea-access-notes" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="supplyNotes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Supply Notes</FormLabel>
-                  <FormControl>
-                    <Textarea {...field} value={field.value ?? ""} rows={2} data-testid="textarea-supply-notes" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
