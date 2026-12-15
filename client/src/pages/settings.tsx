@@ -1,3 +1,4 @@
+import { MadRiverMark } from "@/components/logo";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Building2, FileText, ListChecks, Users, Bell, DatabaseBackup, Sparkles } from "lucide-react";
@@ -141,10 +142,8 @@ export default function SettingsPage() {
               ) : (
                 <>
                   <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-md border border-dashed text-muted-foreground text-[10px] text-center shrink-0" data-testid="placeholder-business-logo">
-                      Logo
-                    </div>
-                    <p className="text-xs text-muted-foreground">Real logo upload is a future roadmap item (see ROADMAP.md).</p>
+                    <MadRiverMark className="h-14 w-14 shrink-0 rounded-full object-cover ring-1 ring-border" />
+                    <p className="text-xs text-muted-foreground">Your logo, as it appears in the app and on invoices.</p>
                   </div>
                   <div>
                     <Label className="text-xs font-medium text-muted-foreground block mb-1">Business Name</Label>
