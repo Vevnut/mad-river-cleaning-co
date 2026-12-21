@@ -72,6 +72,13 @@ try {
   await call(owner, "PATCH", `/api/properties/${p.id}`, { listingUrl: "https://www.airbnb.com/rooms/1" });
   j = (await call(a, "GET", `/api/cleaner/jobs/${jobId}`)).body;
   check("cleaners get the listing link", j.property.listingUrl === "https://www.airbnb.com/rooms/1");
+  const saveLink = async (listingUrl: string | null) => call(owner, "PATCH", `/api/properties/${p.id}`, { listingUrl });
+  check("a link pasted without https:// gets it added", (await saveLink("www.airbnb.com/rooms/22")).body.listingUrl === "https://www.airbnb.com/rooms/22");
+  check("http:// is refused", (await saveLink("http://www.airbnb.com/rooms/1")).status === 400);
+  check("a made-up address with no dot is refused", (await saveLink("https://airbnb")).status === 400);
+  check("spaces are refused", (await saveLink("https://www.airbnb.com/rooms 1")).status === 400);
+  check("the link can be cleared", (await saveLink("")).status === 200 && (await saveLink(null)).status === 200);
+  await saveLink("https://www.airbnb.com/rooms/1");
 
   // ---- checklist timing ----
   const [i1, i2] = j.checklistItems;

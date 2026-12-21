@@ -123,6 +123,16 @@ export const properties = pgTable("properties", {
 });
 
 const bedCount = z.number().int().min(0).max(50).optional();
+/** A real https web address (host with a dot, no spaces). A link pasted without https:// gets it added. */
+export function isListingUrl(v: string) {
+  if (/\s/.test(v)) return false;
+  try { const u = new URL(v); return u.protocol === "https:" && /^[^.]+(\.[^.]+)+$/.test(u.hostname); } catch { return false; }
+}
+const listingUrlSchema = z.string().trim().max(500)
+  .transform(v => (v && !/^[a-z][a-z0-9+-]*:/i.test(v) ? `https://${v}` : v))
+  .refine(v => v === "" || isListingUrl(v), "Paste the listing link, e.g. https://www.airbnb.com/rooms/123")
+  .nullable().optional();
+
 export const insertPropertySchema = createInsertSchema(properties).omit({ id: true, legacyTotalBathrooms: true }).extend({
   bedKing: bedCount, bedQueen: bedCount, bedFull: bedCount, bedTwin: bedCount, bedBunk: bedCount, bedSofa: bedCount,
   bathrooms: z.number().min(0), basePrice: z.number().min(0),
@@ -131,7 +141,7 @@ export const insertPropertySchema = createInsertSchema(properties).omit({ id: tr
   standardDepartureRate: z.number().min(0).nullable().optional(),
   ownerRate: z.number().min(0).nullable().optional(),
   houseCodes: houseCodesText,
-  listingUrl: z.string().trim().max(500).refine(v => v === "" || /^https:\/\/\S+$/.test(v), "Paste the full listing link, starting with https://").nullable().optional(),
+  listingUrl: listingUrlSchema,
   linkGroup: z.string().trim().max(80).nullable().optional(),
 });
 export type InsertProperty = typeof properties.$inferInsert;

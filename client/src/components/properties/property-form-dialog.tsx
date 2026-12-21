@@ -615,7 +615,7 @@ export function PropertyFormDialog({
                 <FormItem>
                   <FormLabel>Listing link</FormLabel>
                   <FormControl>
-                    <Input {...field} value={field.value ?? ""} type="url" inputMode="url" placeholder="https://www.airbnb.com/rooms/…" data-testid="input-listingUrl" />
+                    <Input {...field} value={field.value ?? ""} type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="https://www.airbnb.com/rooms/…" data-testid="input-listingUrl" />
                   </FormControl>
                   <p className="text-xs text-muted-foreground">Cleaners get an "Open listing" button to see how the place should look.</p>
                   <FormMessage />
