@@ -127,6 +127,8 @@ async function upkeepFor(r: any, m: Me) {
     // The tasks that apply at this house (the office's list, with this house's adjustments).
     tasks: await tasksFor(Number(r.property_id)),
     lastDone: Object.fromEntries(last.map(x => [x.task, x.last])),
+    // Tasks the office asked for first on this job.
+    priority: (await db.all("SELECT task_key FROM job_upkeep_priority WHERE job_id=? ORDER BY created_at", r.id)).map(x => x.task_key),
     // Ticked on this job. A cleaner can untick only what they ticked.
     thisJob: Object.fromEntries(onJob.map(x => [x.task, { mine: x.created_by === m.email }])),
   };

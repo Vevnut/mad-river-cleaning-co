@@ -32,7 +32,7 @@ export type CleanerJob = CleanerJobSummary & {
   // The office's inspection: share of inspected checklist items that passed.
   inspection: { passed: number; inspected: number; percent: number } | null;
   startedAt: string | null;
-  upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; thisJob: Record<string, { mine: boolean }> };
+  upkeep: { hasHotTub: boolean; tasks: import("@shared/upkeep").UpkeepTask[]; lastDone: Record<string, string>; priority: string[]; thisJob: Record<string, { mine: boolean }> };
   supplies: CleanerSupply[];
   issues: { id: number; body: string; createdAt: string; mine: boolean; resolved: boolean; fromOffice: boolean; author: string }[];
 };

@@ -135,6 +135,20 @@ try {
   assert.equal((await upload(annT, `/api/cleaner/jobs/${reqJob}/photos?section=final_walkthrough`)).status, 201);
   await check("with the photo, the job can be finished", (await call(annT, "POST", `/api/cleaner/jobs/${reqJob}/complete`)).body.status === "completed");
 
+  // ---- Deep-clean priorities on a job (office marks, cleaner sees first) ----
+  const prioJob = await job(ann, day(2));
+  await check("a cleaner can't set a priority", (await call(annT, "PUT", `/api/job-upkeep-priority/${prioJob}`, { task: "mop", priority: true })).status === 403);
+  await check("the office can't prioritize a task the house doesn't have", (await call(owner, "PUT", `/api/job-upkeep-priority/${prioJob}`, { task: "nope", priority: true })).status === 400);
+  const setP = await call(owner, "PUT", `/api/job-upkeep-priority/${prioJob}`, { task: "mop", priority: true });
+  await check("the office marks a deep-clean task as a priority", setP.status === 200 && setP.body.priority.includes("mop"));
+  await check("the office job page sees it", (await call(owner, "GET", `/api/jobs/${prioJob}/cleaner-activity`)).body.priority.includes("mop"));
+  await check("the cleaner sees it on their job", (await call(annT, "GET", `/api/cleaner/jobs/${prioJob}`)).body.upkeep.priority.includes("mop"));
+  await check("other jobs don't get it", !(await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body.upkeep.priority.includes("mop"));
+  await check("the office clears it", (await call(owner, "PUT", `/api/job-upkeep-priority/${prioJob}`, { task: "mop", priority: false })).body.priority.length === 0);
+  await call(owner, "PUT", `/api/job-upkeep-priority/${prioJob}`, { task: "mop", priority: true });
+  await db.run("DELETE FROM jobs WHERE id=?", prioJob);
+  await check("deleting the job removes its priorities", Number((await db.get("SELECT count(*) n FROM job_upkeep_priority WHERE job_id=?", prioJob))!.n) === 0);
+
   const ticked = await call(annT, "PATCH", `/api/cleaner/jobs/${annJob}/checklist/${item1}`, { isCompleted: true });
   await check("a cleaner checks off a checklist item", ticked.status === 200 && ticked.body.checklist.done === 1);
   await check("they can't tick another job's item through their own job", (await call(annT, "PATCH", `/api/cleaner/jobs/${annJob}/checklist/${otherItem}`, { isCompleted: true })).status === 404);
@@ -265,6 +279,7 @@ try {
   await call(owner, "PATCH", `/api/staff/${cara}`, { active: true });
   await check("turning staff back on doesn't revive the old session", (await call(caraT, "GET", "/api/cleaner/jobs")).status === 401);
   await check("but they can sign in fresh", !!(await login("cara@example.test", caraPw)).token);
+
 
   await check("database links stay consistent", true /* Postgres enforces every link itself */);
   console.log(`${count} cleaner checks passed.`);

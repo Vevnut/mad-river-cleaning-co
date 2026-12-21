@@ -20,24 +20,31 @@ const ago = (last: string | undefined, today: string) => {
   return `Last done ${d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`}`;
 };
 
-/** Deep-cleaning tasks and the hot tub drain, ticked on this job. Shows what's due unless it's a deep-clean job. */
+/**
+ * Deep-cleaning tasks and the hot tub drain, ticked on this job. Every task shows: the office's
+ * priorities first, then what's due, then the rest as optional extras.
+ */
 export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; today: string; send: Send; busy: boolean }) {
-  const [showAll, setShowAll] = useState(job.jobType === "deep_clean");
   const u = job.upkeep;
   const deep = u.tasks.filter(t => t.kind === "deep"), drain = u.tasks.find(t => t.kind === "hot_tub");
   const dueDays = (key: string) => u.tasks.find(t => t.key === key)?.dueDays;
   const isDue = (key: string) => ["due", "never"].includes(upkeepState(u.lastDone[key], today, dueDays(key)));
-  const tasks = deep.filter(t => showAll || isDue(t.key) || u.thisJob[t.key]);
+  const prio = (key: string) => u.priority.includes(key);
+  const rank = (key: string) => (prio(key) ? 0 : isDue(key) ? 1 : 2);
+  const tasks = [...deep].sort((a, b) => rank(a.key) - rank(b.key));
   const ticked = deep.filter(t => u.thisJob[t.key]).length;
   const due = deep.filter(t => isDue(t.key) && !u.thisJob[t.key]).length;
-  const [open, setOpen] = useState(job.jobType === "deep_clean" || ticked > 0 || due > 0);
+  const priorities = deep.filter(t => prio(t.key) && !u.thisJob[t.key]).length;
+  const [open, setOpen] = useState(job.jobType === "deep_clean" || ticked > 0 || due > 0 || priorities > 0);
   const row = (key: string, label: string) => {
     const on = !!u.thisJob[key], locked = on && !u.thisJob[key].mine;
     return <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1" data-testid={`cleaner-upkeep-${key}`}>
       <Checkbox checked={on} disabled={!job.canEdit || busy || locked} onCheckedChange={v => { void send(`/api/cleaner/jobs/${job.id}/upkeep`, { task: key, done: v === true }); }} />
       <span className="min-w-0 flex-1"><span className={on ? "text-muted-foreground line-through" : ""}>{label}</span>
         <span className="block text-xs text-muted-foreground">{on ? (locked ? "Logged by the office" : "Done on this job") : ago(u.lastDone[key], today)}</span></span>
-      {!on && isDue(key) && <span className="rounded bg-status-overdue-bg px-1.5 py-0.5 text-xs font-medium text-status-overdue">Due</span>}
+      {!on && (prio(key) ? <span className="rounded bg-primary/15 px-1.5 py-0.5 text-xs font-medium text-primary" data-testid={`tag-priority-${key}`}>Priority</span>
+        : isDue(key) ? <span className="rounded bg-status-overdue-bg px-1.5 py-0.5 text-xs font-medium text-status-overdue">Due</span>
+        : u.tasks.find(t => t.key === key)?.kind === "deep" && <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">Optional</span>)}
     </label>;
   };
   return <>
@@ -51,13 +58,13 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
         <Sparkles className="h-4 w-4 shrink-0 text-primary" />
         <span className="flex-1 text-base font-semibold">Deep cleaning</span>
         <span className="text-xs text-muted-foreground">
-          {[due && `${due} due`, ticked && `${ticked} done`].filter(Boolean).join(" · ") || "Nothing due"}
+          {[priorities && `${priorities} priority`, due && `${due} due`, ticked && `${ticked} done`].filter(Boolean).join(" · ") || "Nothing due"}
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && <CardContent className="space-y-2 pt-0 text-sm">
-        {!tasks.length ? <p className="text-muted-foreground">Nothing is due at this house. Tap "Show all tasks" if you did any extra.</p> : tasks.map(t => row(t.key, t.label))}
-        <Button variant="ghost" size="sm" className="px-1" onClick={() => setShowAll(v => !v)}>{showAll ? "Show only what's due" : "Show all tasks"}</Button>
+        <p className="text-muted-foreground">{priorities ? "Do the Priority tasks first. " : ""}Optional tasks are extra if you have time.</p>
+        {tasks.map(t => row(t.key, t.label))}
       </CardContent>}
     </Card>
   </>;

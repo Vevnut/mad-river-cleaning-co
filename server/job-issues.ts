@@ -1,7 +1,7 @@
 import type { Express, Response } from "express";
 import { z } from "zod";
 import { db } from "./db";
-import { taskLabels } from "./upkeep";
+import { taskLabels, tasksFor } from "./upkeep";
 
 /**
  * Messages on a job between its cleaner and the office (the office can reply, and the cleaner
@@ -33,11 +33,25 @@ export function registerJobIssues(app: Express) {
     const issues = await db.all("SELECT * FROM job_issues WHERE job_id=? ORDER BY created_at, id", id);
     const upkeep = await db.all("SELECT task, done_on, created_by FROM upkeep_log WHERE job_id=? ORDER BY id", id);
     const labels = await taskLabels();
-    res.json({ startedAt: job.started_at ?? null, completedAt: job.completed_at ?? null, hasCleaner: !!job.has_cleaner, issues: issues.map(issue), upkeep: upkeep.map(u => ({ task: u.task, label: labels[u.task] ?? u.task, doneOn: u.done_on, createdBy: u.created_by })) });
+    const priority = (await db.all("SELECT task_key FROM job_upkeep_priority WHERE job_id=? ORDER BY created_at", id)).map(r => r.task_key);
+    res.json({ startedAt: job.started_at ?? null, completedAt: job.completed_at ?? null, hasCleaner: !!job.has_cleaner, priority, issues: issues.map(issue), upkeep: upkeep.map(u => ({ task: u.task, label: labels[u.task] ?? u.task, doneOn: u.done_on, createdBy: u.created_by })) });
   });
 
   // A message from the office to the job's cleaner. Stored already handled, so it never shows as
   // an open message from a cleaner; the cleaner sees it on the job, marked unread until they open it.
+  // Office only (cleaners are kept to /api/cleaner/*). Not under /api/jobs: its POST/PATCH guard expects a job form.
+  app.put("/api/job-upkeep-priority/:jobId", async (req, res) => {
+    const body = z.object({ task: z.string().min(1).max(40), priority: z.boolean() }).safeParse(req.body ?? {});
+    if (!body.success) fail(400, "Choose a deep-cleaning task.");
+    const job = await db.get("SELECT id, property_id FROM jobs WHERE id=?", Number(req.params.jobId));
+    if (!job) fail(404, "Job not found");
+    if (!(await tasksFor(Number(job.property_id))).some(t => t.key === body.data.task)) fail(400, "That task isn't on this house's deep-cleaning list.");
+    if (body.data.priority)
+      await db.run("INSERT INTO job_upkeep_priority (job_id,task_key,created_at,created_by) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", job.id, body.data.task, new Date().toISOString(), res.locals.user?.email ?? "office");
+    else await db.run("DELETE FROM job_upkeep_priority WHERE job_id=? AND task_key=?", job.id, body.data.task);
+    res.json({ priority: (await db.all("SELECT task_key FROM job_upkeep_priority WHERE job_id=? ORDER BY created_at", job.id)).map(r => r.task_key) });
+  });
+
   app.post("/api/jobs/:id/messages", async (req, res) => {
     const parsed = z.object({ body: z.string().trim().min(1, "Write a message.").max(2000) }).safeParse(req.body ?? {});
     if (!parsed.success) fail(400, parsed.error.issues[0]?.message || "Write a message.");

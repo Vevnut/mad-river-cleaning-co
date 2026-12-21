@@ -51,7 +51,10 @@ export function JobDetailPopover({
   const cleaning = checklist.filter((c) => !c.inspectionOnly), failedChecks = checklist.filter((c) => c.inspectionOnly && c.inspectionPassed === 0);
   const done = cleaning.filter((c) => c.isCompleted).length;
   const { crewName } = useJobCrew();
-  const deepDue = useDeepClean(open ? job?.propertyId : undefined).due;
+  const deepClean = useDeepClean(open ? job?.propertyId : undefined);
+  const { data: activity } = useQuery<{ priority: string[] }>({ queryKey: [`/api/jobs/${jobId}/cleaner-activity`], enabled: open && !!jobId, staleTime: 30_000 });
+  const deepPriority = deepClean.tasks.filter((t) => activity?.priority.includes(t.key));
+  const deepDue = deepClean.due;
 
   const statusMutation = useMutation({
     mutationFn: async (status: Job["status"]) => {
@@ -120,7 +123,10 @@ export function JobDetailPopover({
               {failedChecks.length > 0 && <p className="text-xs font-medium text-status-overdue">Inspection failed: {failedChecks.map((c) => c.label).join("; ")}</p>}
             </div>
           )}
-          {deepDue.length > 0 && <p className="text-xs" data-testid="text-popover-deep-clean"><span className="font-medium">Deep cleaning: {deepDue.length} due</span> · {deepDue.slice(0, 3).map((t) => t.label).join("; ")}{deepDue.length > 3 ? "…" : ""}</p>}
+          {(deepDue.length > 0 || deepPriority.length > 0) && <p className="text-xs" data-testid="text-popover-deep-clean">
+            <span className="font-medium">Deep cleaning: {[deepPriority.length && `${deepPriority.length} priority`, deepDue.length && `${deepDue.length} due`].filter(Boolean).join(", ")}</span>
+            {" · "}{(deepPriority.length ? deepPriority : deepDue).slice(0, 3).map((t) => t.label).join("; ")}{(deepPriority.length || deepDue.length) > 3 ? "…" : ""}
+          </p>}
           {job.internalNotes && (
             <p className="rounded-md bg-muted p-2 text-xs" data-testid="text-popover-internal-notes">
               <span className="font-medium">Internal: </span>{job.internalNotes}

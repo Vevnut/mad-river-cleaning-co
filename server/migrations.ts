@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 26;
+export const LATEST_MIGRATION = 27;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -204,6 +204,14 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
   ` },
   // Inspection-only checklist items on a job: the office inspects them, cleaners never see them.
   { version: 26, sql: `ALTER TABLE service_checklists ADD COLUMN inspection_only bigint NOT NULL DEFAULT 0 CHECK (inspection_only IN (0,1));` },
+  // Deep-clean tasks the office marks as a priority on one job; the cleaner sees them first.
+  { version: 27, sql: `
+    CREATE TABLE job_upkeep_priority (
+      job_id bigint NOT NULL REFERENCES jobs(id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
+      task_key text NOT NULL, created_at text NOT NULL, created_by text NOT NULL,
+      PRIMARY KEY (job_id, task_key)
+    );
+  ` },
 ];
 
 // Any number for the advisory lock, as long as it's always the same one.
