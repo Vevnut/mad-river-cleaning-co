@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import { TimeTick } from "@/components/time-tick";
 
 export const PLATFORMS = ["airbnb", "vrbo", "booking_com", "direct", "other"] as const;
 export const PLATFORM_LABELS: Record<(typeof PLATFORMS)[number], string> = {
@@ -51,6 +52,7 @@ const formSchema = z.object({
   checkOutDate: z.string().min(1, "Check-out date is required"),
   checkOutTime: z.string().optional(),
   checkInTime: z.string().optional(),
+  nextCheckInTime: z.string().optional(),
   status: z.enum(["confirmed", "tentative", "canceled"]),
   notes: z.string().nullable().optional(),
 }).refine((v) => v.checkOutDate > v.checkInDate, {
@@ -72,6 +74,7 @@ function defaults(initialDate?: string, initialPropertyId?: number): FormValues 
     checkOutDate: addDaysISO(checkIn, 3),
     checkOutTime: "",
     checkInTime: "",
+    nextCheckInTime: "",
     status: "confirmed",
     notes: "",
   };
@@ -99,6 +102,10 @@ export function StayFormDialog({
     enabled: open,
   });
 
+  // The early check-in lives on this stay's cleaning job.
+  const { data: stayJobs = [] } = useQuery<StayJob[]>({ queryKey: ["/api/stay-jobs"], enabled: open && !!editStay });
+  const savedNext = stayJobs.find(j => j.stayId === editStay?.id)?.earlyCheckInTime ?? "";
+
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema) as any,
     defaultValues: defaults(),
@@ -117,6 +124,7 @@ export function StayFormDialog({
         checkOutDate: editStay.checkOutDate,
         checkOutTime: editStay.checkOutTime ?? "",
         checkInTime: editStay.checkInTime ?? "",
+        nextCheckInTime: "",
         status: editStay.status as any,
         notes: editStay.notes ?? "",
       });
@@ -124,6 +132,7 @@ export function StayFormDialog({
       form.reset(defaults(initialDate, initialPropertyId));
     }
   }, [open, editStay, initialDate, initialPropertyId]);
+  useEffect(() => { if (open && editStay) form.setValue("nextCheckInTime", savedNext); }, [open, editStay?.id, savedNext]);
 
   const saveMutation = useMutation({
     mutationFn: async (values: FormValues): Promise<Stay> => {
@@ -140,9 +149,10 @@ export function StayFormDialog({
         status: values.status,
         notes: values.notes || null,
       };
+      const body = { ...payload, nextCheckInTime: values.nextCheckInTime || null };
       const res = isEdit
-        ? await apiRequest("PATCH", `/api/stays/${editStay!.id}`, payload)
-        : await apiRequest("POST", "/api/stays", payload);
+        ? await apiRequest("PATCH", `/api/stays/${editStay!.id}`, body)
+        : await apiRequest("POST", "/api/stays", body);
       return res.json();
     },
     onSuccess: () => {
@@ -297,56 +307,32 @@ export function StayFormDialog({
                 />
               </div>
 
-              <FormField
-                control={form.control}
-                name="checkOutTime"
-                render={({ field }) => {
+              <div className="space-y-3 rounded-md border p-3" data-testid="stay-timing">
+                <FormField control={form.control} name="checkOutTime" render={({ field }) => {
                   const usual = properties.find((p) => p.id === Number(form.watch("propertyId")))?.checkOutTime;
                   return (
                     <FormItem>
-                      <FormLabel>Early or late check-out</FormLabel>
-                      <div className="flex items-center gap-2">
-                        <FormControl>
-                          <Input type="time" className="w-36" {...field} value={field.value ?? ""} data-testid="input-stay-checkout-time" />
-                        </FormControl>
-                        {field.value && (
-                          <Button type="button" variant="ghost" size="sm" onClick={() => field.onChange("")} data-testid="button-clear-checkout-time">
-                            Use usual time
-                          </Button>
-                        )}
-                      </div>
-                      <FormDescription>
-                        Leave blank for the house's usual check-out{usual ? ` (${usual})` : ""}. Set a time and the cleaning moves to start then.
-                      </FormDescription>
+                      <TimeTick label="Late checkout" value={field.value ?? ""} onChange={field.onChange} startAt="12:00" testId="stay-late-checkout"
+                        hint={`These guests leave late; the cleaning starts then. Unticked: the house's usual check-out${usual ? ` (${usual})` : ""}.`} />
                       <FormMessage />
                     </FormItem>
                   );
-                }}
-              />
-
-              <FormField
-                control={form.control}
-                name="checkInTime"
-                render={({ field }) => (
+                }} />
+                <FormField control={form.control} name="nextCheckInTime" render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Early check-in</FormLabel>
-                    <div className="flex items-center gap-2">
-                      <FormControl>
-                        <Input type="time" className="w-36" {...field} value={field.value ?? ""} data-testid="input-stay-checkin-time" />
-                      </FormControl>
-                      {field.value && (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => field.onChange("")} data-testid="button-clear-checkin-time">
-                          Not early
-                        </Button>
-                      )}
-                    </div>
-                    <FormDescription>
-                      Only if these guests arrive early. The cleaner on that day's turnover sees "Guests arrive early" with this time, nothing else about the guests.
-                    </FormDescription>
+                    <TimeTick label="Next guests check in early" value={field.value ?? ""} onChange={field.onChange} startAt="14:00" testId="stay-early-checkin"
+                      hint="The cleaning has to be done by then. The cleaner sees the time, nothing about the guests." />
                     <FormMessage />
                   </FormItem>
-                )}
-              />
+                )} />
+                {/* Older way: an early arrival entered on the arriving stay. Shown only so it can be cleared. */}
+                {!!form.watch("checkInTime") && <FormField control={form.control} name="checkInTime" render={({ field }) => (
+                  <FormItem>
+                    <TimeTick label="These guests arrived early (older setting)" value={field.value ?? ""} onChange={field.onChange} startAt="14:00" testId="stay-own-early-checkin"
+                      hint="Set before the new box above existed. Untick it and tick Next guests check in early on the stay before instead." />
+                  </FormItem>
+                )} />}
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
@@ -457,7 +443,7 @@ export function StayFormDialog({
   );
 }
 
-type StayJob = { jobId: number; stayId: number; status: string; scheduledDate: string; scheduledTime: string; cleaner: string | null };
+type StayJob = { jobId: number; stayId: number; status: string; scheduledDate: string; scheduledTime: string; cleaner: string | null; earlyCheckInTime?: string | null };
 
 /** The stay's cleaning job: when, who, and a link to it (assign the cleaner there). */
 function StayJobLine({ stayId, onOpen }: { stayId: number; onOpen: () => void }) {

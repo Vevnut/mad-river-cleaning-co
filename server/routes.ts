@@ -1,5 +1,6 @@
 import { registerFullBackup } from "./full-backup";
 import type { Express } from "express";
+import { z } from "zod";
 import { db } from "./db";
 import { endLinkedSessions } from "./auth";
 import { createServer } from 'node:http';
@@ -463,6 +464,8 @@ export async function registerRoutes(
     res.json(stay);
   });
 
+  // Next guests check in early: saved on this stay's turnover job. Left out = unchanged, null = not early.
+  const nextCheckIn = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional();
   app.post("/api/stays", async (req, res) => {
     const parsed = insertStaySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -471,9 +474,12 @@ export async function registerRoutes(
     if (parsed.data.checkOutDate <= parsed.data.checkInDate) {
       return res.status(400).json({ message: "Check-out date must be after check-in date" });
     }
+    const next = nextCheckIn.safeParse(req.body?.nextCheckInTime);
+    if (!next.success) return res.status(400).json({ message: "Use a time like 14:00 for the early check-in." });
     const stay = await storage.createStay(parsed.data as InsertStay);
     // Every stay gets its turnover cleaning on the check-out day.
     await syncStayJob(stay.id);
+    if (next.data !== undefined) await db.run("UPDATE jobs SET early_check_in_time=? WHERE stay_id=?", next.data, stay.id);
     res.status(201).json(stay);
   });
 
@@ -488,10 +494,14 @@ export async function registerRoutes(
     ) {
       return res.status(400).json({ message: "Check-out date must be after check-in date" });
     }
+    const next = nextCheckIn.safeParse(req.body?.nextCheckInTime);
+    if (!next.success) return res.status(400).json({ message: "Use a time like 14:00 for the early check-in." });
     const before = await storage.getStay(Number(req.params.id));
-    const stay = await storage.updateStay(Number(req.params.id), parsed.data as Partial<InsertStay>);
+    // Only the early check-in changed: nothing on the stay itself to update.
+    const stay = Object.keys(parsed.data).length ? await storage.updateStay(Number(req.params.id), parsed.data as Partial<InsertStay>) : before;
     if (!stay) return res.status(404).json({ message: "Stay not found" });
     await syncStayJob(stay.id, before && { checkOutDate: before.checkOutDate, checkOutTime: before.checkOutTime, propertyId: before.propertyId });
+    if (next.data !== undefined) await db.run("UPDATE jobs SET early_check_in_time=? WHERE stay_id=?", next.data, stay.id);
     res.json(stay);
   });
 

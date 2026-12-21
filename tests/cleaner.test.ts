@@ -109,6 +109,12 @@ try {
   await check("no guest stays at all: no check-out, no check-in, no guest count", !("stays" in d.body) && !("checkInTime" in d.body.property) && !("checkOutTime" in d.body.property) && !d.text.includes(day(2)));
   await check("guest names and phones stay private", !d.text.includes("SECRET-GUEST") && !d.text.includes("555-0177"));
 
+  // ---- Early check-in set on the job reaches the cleaner ----
+  await check("the office marks the next guests arriving early on the job", (await call(owner, "PATCH", `/api/jobs/${annJob}`, { earlyCheckInTime: "13:30" })).status === 200);
+  await check("the cleaner sees the early check-in", (await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body.timeline.earlyCheckIn === "13:30");
+  await call(owner, "PATCH", `/api/jobs/${annJob}`, { earlyCheckInTime: null });
+  await check("unticked, it's gone", (await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body.timeline.earlyCheckIn === null);
+
   // ---- Stay notes reach the cleaner, live, without guest details ----
   const st = await db.get("SELECT id FROM stays WHERE guest_name=?", "SECRET-GUEST-NAME");
   await db.run("UPDATE stays SET notes=? WHERE id=?", "Strip the bunk beds", st!.id);

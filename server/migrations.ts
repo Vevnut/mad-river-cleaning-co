@@ -7,7 +7,7 @@ import { DEEP_CLEAN_TASKS, HOT_TUB_DRAIN } from "@shared/upkeep";
 const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
 /** Highest migration version below. Bump when adding a migration. */
-export const LATEST_MIGRATION = 27;
+export const LATEST_MIGRATION = 28;
 
 /**
  * Additive Postgres migrations. Versions 1–11 were the SQLite migrations; a new database
@@ -212,6 +212,8 @@ const MIGRATIONS: { version: number; sql: string; after?: () => Promise<unknown>
       PRIMARY KEY (job_id, task_key)
     );
   ` },
+  // When the next guests check in early, on the turnover job itself (the office ticks it on the stay or the job).
+  { version: 28, sql: `ALTER TABLE jobs ADD COLUMN early_check_in_time text;` },
 ];
 
 // Any number for the advisory lock, as long as it's always the same one.

@@ -90,7 +90,7 @@ async function detail(r: any, m: Me) {
     // Only the stay's note text; never guest name, phone or dates.
     stayNotes: own?.notes?.trim() || null,
     cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes, supplyNotes: r.supply_notes ?? null,
-    timeline: { checkOut: own?.check_out_time ?? null, earlyCheckIn: early?.t ?? null },
+    timeline: { checkOut: own?.check_out_time ?? null, earlyCheckIn: r.early_check_in_time || early?.t || null },
     // The office's inspection result: share of inspected items that passed. No inspector notes.
     inspection: Number(grade!.inspected) ? { passed: Number(grade!.passed), inspected: Number(grade!.inspected),
       percent: Math.round((100 * Number(grade!.passed)) / Number(grade!.inspected)) } : null,

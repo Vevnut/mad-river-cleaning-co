@@ -257,9 +257,13 @@ export const jobs = pgTable("jobs", {
   startedAt: text("started_at"),
   // Who inspects this job, for coverage (a staff member, usually role "inspector").
   inspectorStaffId: integer("inspector_staff_id").references(() => staff.id),
+  // Next guests check in early: the clean must be done by this time (HH:MM).
+  earlyCheckInTime: text("early_check_in_time"),
 });
 
-export const insertJobSchema = createInsertSchema(jobs).omit({ id: true, stayId: true, startedAt: true });
+export const insertJobSchema = createInsertSchema(jobs).omit({ id: true, stayId: true, startedAt: true }).extend({
+  earlyCheckInTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 14:00.").nullable().optional(),
+});
 export type InsertJob = typeof jobs.$inferInsert;
 export type Job = typeof jobs.$inferSelect;
 

@@ -5,7 +5,8 @@ import {
   ArrowLeft, Home, Building2, Clock, User, DollarSign, Plus, X,
   CheckCircle2, Play, Ban, ListChecks, Receipt,
 } from "lucide-react";
-import type { Job, Property, Customer, Staff, JobTemplate, ServiceChecklist } from "@shared/schema";
+import type { Job, Property, Customer, Staff, JobTemplate, ServiceChecklist, Stay } from "@shared/schema";
+import { TimeTick } from "@/components/time-tick";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,12 @@ export default function JobDetailPage() {
   const [internalNotes, setInternalNotes] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
   const [cleanerNotes, setCleanerNotes] = useState("");
+  // Late checkout belongs to the stay (it moves the job); early check-in is the job's own.
+  const { data: stays = [] } = useQuery<Stay[]>({ queryKey: ["/api/stays"], enabled: !!job?.stayId });
+  const stay = job?.stayId ? stays.find(s => s.id === job.stayId) : undefined;
+  const [lateCheckout, setLateCheckout] = useState("");
+  const [earlyCheckIn, setEarlyCheckIn] = useState("");
+  useEffect(() => { setLateCheckout(stay?.checkOutTime ?? ""); }, [stay?.id, stay?.checkOutTime]);
   const [newChecklistLabel, setNewChecklistLabel] = useState("");
 
   useEffect(() => {
@@ -99,6 +106,7 @@ export default function JobDetailPage() {
       setInternalNotes(job.internalNotes ?? "");
       setCustomerNotes(job.customerNotes ?? "");
       setCleanerNotes(job.cleanerNotes ?? "");
+      setEarlyCheckIn(job.earlyCheckInTime ?? "");
     }
   }, [job?.id]);
 
@@ -179,13 +187,21 @@ export default function JobDetailPage() {
   const checklist = allItems.filter((c) => !c.inspectionOnly);
   const completedCount = checklist.filter((c) => c.isCompleted).length;
 
-  const handleSaveSchedule = () => {
+  const handleSaveSchedule = async () => {
+    const lateChanged = !!stay && lateCheckout !== (stay.checkOutTime ?? "");
+    if (lateChanged) {
+      // The stay moves its job to start at the new check-out; take that time back rather than overwrite it.
+      try { await apiRequest("PATCH", `/api/stays/${stay!.id}`, { checkOutTime: lateCheckout || null }); }
+      catch (err) { toast({ title: "Couldn't save the late checkout", description: (err as Error).message, variant: "destructive" }); return; }
+      queryClient.invalidateQueries({ queryKey: ["/api/stays"] });
+    }
     updateJob.mutate({
       scheduledDate,
-      scheduledTime,
+      ...(lateChanged ? {} : { scheduledTime }),
       durationMinutes,
       assignedStaffId: assignedStaffId === "none" ? null : Number(assignedStaffId),
-    });
+      earlyCheckInTime: earlyCheckIn || null,
+    }, { onSuccess: (saved: Job) => { if (lateChanged && saved?.scheduledTime) setScheduledTime(saved.scheduledTime); } });
   };
 
   const handleSaveNotes = () => {
@@ -357,6 +373,12 @@ export default function JobDetailPage() {
                 <label className="text-xs font-medium text-muted-foreground block mb-1">Time</label>
                 <Input type="time" value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} data-testid="input-detail-time" />
               </div>
+            </div>
+            <div className="space-y-3 rounded-md border p-3" data-testid="job-timing">
+              {stay && <TimeTick label="Late checkout" value={lateCheckout} onChange={setLateCheckout} startAt="12:00" testId="job-late-checkout"
+                hint="The guests leave late; on save, the cleaning moves to start then." />}
+              <TimeTick label="Next guests check in early" value={earlyCheckIn} onChange={setEarlyCheckIn} startAt="14:00" testId="job-early-checkin"
+                hint="The cleaning has to be done by then. The cleaner sees the time." />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1">Assigned Staff <span className="font-normal">(saves when you pick)</span></label>

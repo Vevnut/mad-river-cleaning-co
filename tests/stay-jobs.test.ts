@@ -142,6 +142,25 @@ try {
   check("the office can add an item to a single job", extra.status === 201);
   check("and make it required", (await call(owner, "PATCH", `/api/checklist-items/${extra.body.id}`, { required: true })).body.required === true);
   check("cleaner notes stay off invoices: customer notes are separate", (await db.get("SELECT customer_notes FROM jobs WHERE id=?", cj.id))!.customer_notes === null);
+  // ---- Late checkout and early check-in: two separate ticks ----
+  const mk = async (n: number, extra: any) => (await call(owner, "POST", "/api/stays", { propertyId: p.id, guestName: "Tick Guest", checkInDate: day(40 + n * 5), checkOutDate: day(42 + n * 5), ...extra })).body;
+  const both = await mk(0, { checkOutTime: "13:00", nextCheckInTime: "14:30" }), lateOnly = await mk(1, { checkOutTime: "12:30" });
+  const earlyOnly = await mk(2, { nextCheckInTime: "15:00" }), neither = await mk(3, {});
+  const bj = await jobOf(both.id), lj = await jobOf(lateOnly.id), ej = await jobOf(earlyOnly.id), nj = await jobOf(neither.id);
+  check("both: the clean starts at the late checkout and must be done by the early check-in", bj.scheduled_time === "13:00" && bj.early_check_in_time === "14:30");
+  check("late checkout only", lj.scheduled_time === "12:30" && lj.early_check_in_time === null);
+  check("early check-in only", ej.early_check_in_time === "15:00" && ej.scheduled_time !== "15:00");
+  check("neither", nj.early_check_in_time === null);
+  check("a bad early check-in time is refused", (await call(owner, "POST", "/api/stays", { propertyId: p.id, guestName: "Bad", checkInDate: day(70), checkOutDate: day(72), nextCheckInTime: "2pm" })).status === 400);
+  await call(owner, "PATCH", `/api/stays/${both.id}`, { nextCheckInTime: null });
+  check("unticking early check-in on the stay clears it", (await jobOf(both.id)).early_check_in_time === null && (await jobOf(both.id)).scheduled_time === "13:00");
+  await call(owner, "PATCH", `/api/stays/${neither.id}`, { guestName: "Renamed" });
+  check("editing a stay without the field leaves the job alone", (await jobOf(neither.id)).early_check_in_time === null);
+  const jp = await call(owner, "PATCH", `/api/jobs/${nj.id}`, { earlyCheckInTime: "13:15" });
+  check("the office sets early check-in on the job itself", jp.status === 200 && (await jobOf(neither.id)).early_check_in_time === "13:15");
+  check("the job refuses a bad time", (await call(owner, "PATCH", `/api/jobs/${nj.id}`, { earlyCheckInTime: "25:00" })).status === 400);
+  const tickJob = (await call(owner, "GET", "/api/stay-jobs")).body.find((x: any) => x.stayId === neither.id);
+  check("the stays page sees the job's early check-in", tickJob.earlyCheckInTime === "13:15");
   console.log(`${count} stay-jobs checks passed.`);
 } finally {
   server.close();
