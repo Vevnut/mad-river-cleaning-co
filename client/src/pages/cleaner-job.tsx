@@ -158,13 +158,25 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
         <p className="text-muted-foreground">{job.inspection.passed} of {job.inspection.inspected} checked items passed.</p>
       </Section>}
 
-      {/* Job info: where, how to get in, guests, the house. Open before starting, tucked away after. */}
+      {/* Getting in: always open, so codes are at hand mid-clean. */}
+      <section data-testid="card-getting-in"><Section icon={<KeyRound className="h-4 w-4 text-primary" />} title="Getting in">
+        <Text>{p.entryInstructions || "No entry instructions yet. Ask the office."}</Text>
+        {p.accessNotes && <Text>{p.accessNotes}</Text>}
+        {p.houseCodes.length > 0 && <ul className="space-y-1 pt-1" data-testid="cleaner-house-codes">
+          {p.houseCodes.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-2">
+            <span>{c.label}: <span className="select-all break-all font-mono font-medium">{c.code}</span></span>
+            <CopyButton value={c.code} label={`${c.label} code`} testId={`button-copy-code-${i}`} />
+          </li>)}
+        </ul>}
+      </Section></section>
+
+      {/* Job info: where, guests, the house. Open before starting, tucked away after. */}
       <Card data-testid="card-job-info">
         <button type="button" onClick={() => setInfoOpen(!showInfo)} aria-expanded={showInfo} className="flex w-full items-center gap-3 p-4 text-left" data-testid="button-toggle-job-info">
           <MapPin className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block text-base font-semibold">Job info</span>
-            {!showInfo && <span className="block truncate text-xs text-muted-foreground">{p.addressLine1}, {p.city} · entry, {p.houseCodes.length ? "codes, " : ""}{p.wifiNetwork || p.wifiPassword ? "Wi-Fi, " : ""}beds</span>}
+            {!showInfo && <span className="block truncate text-xs text-muted-foreground">{p.addressLine1}, {p.city} · {p.wifiNetwork || p.wifiPassword ? "Wi-Fi, " : ""}beds</span>}
           </span>
           <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${showInfo ? "rotate-180" : ""}`} />
         </button>
@@ -180,17 +192,6 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
             {p.listingUrl && <Button asChild variant="outline" className="h-11 w-full gap-1.5" data-testid="link-cleaner-listing">
               <a href={p.listingUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open listing</a>
             </Button>}
-          </div>
-          <div className="space-y-1 border-t pt-3">
-            <p className="flex items-center gap-2 font-medium"><KeyRound className="h-4 w-4 text-primary" />Getting in</p>
-            <Text>{p.entryInstructions || "No entry instructions yet. Ask the office."}</Text>
-            {p.accessNotes && <Text>{p.accessNotes}</Text>}
-            {p.houseCodes.length > 0 && <ul className="space-y-1 pt-1" data-testid="cleaner-house-codes">
-              {p.houseCodes.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-2">
-                <span>{c.label}: <span className="select-all break-all font-mono font-medium">{c.code}</span></span>
-                <CopyButton value={c.code} label={`${c.label} code`} testId={`button-copy-code-${i}`} />
-              </li>)}
-            </ul>}
           </div>
           {p.parkingNotes && <div className="space-y-1 border-t pt-3" data-testid="cleaner-parking">
             <p className="flex items-center gap-2 font-medium"><Car className="h-4 w-4 text-primary" />Parking</p>

@@ -255,6 +255,7 @@ export function PropertyFormDialog({
                 </FormItem>
               )}
             />
+            <HouseCodesEditor codes={codes} onChange={setCodes} />
 
             <FormField
               control={form.control}
@@ -581,7 +582,6 @@ export function PropertyFormDialog({
               )}
             />
               </div>
-            <HouseCodesEditor codes={codes} onChange={setCodes} />
             <FormField
               control={form.control}
               name="parkingNotes"
