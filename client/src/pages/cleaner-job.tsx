@@ -147,7 +147,10 @@ export default function CleanerJobPage({ params }: { params: { id: string } }) {
 
       <Steps steps={steps} />
 
-      {job.cleanerNotes && <Section icon={<StickyNote className="h-4 w-4 text-primary" />} title="From the office"><Text>{job.cleanerNotes}</Text></Section>}
+      {(job.cleanerNotes || job.stayNotes) && <Section icon={<StickyNote className="h-4 w-4 text-primary" />} title="From the office">
+        {job.cleanerNotes && <Text>{job.cleanerNotes}</Text>}
+        {job.stayNotes && <div data-testid="text-stay-notes"><p className="text-xs font-medium text-muted-foreground">For this stay:</p><Text>{job.stayNotes}</Text></div>}
+      </Section>}
       {(job.timeline.earlyCheckIn || job.timeline.checkOut) && <div className="flex items-start gap-2 rounded-md border border-status-overdue/40 bg-status-overdue-bg p-3 text-sm font-medium text-status-overdue" data-testid="cleaner-timeline">
         <AlarmClock className="mt-0.5 h-4 w-4 shrink-0" />
         <div>{job.timeline.checkOut && <p>Guests check out: {formatTime(job.timeline.checkOut)}</p>}

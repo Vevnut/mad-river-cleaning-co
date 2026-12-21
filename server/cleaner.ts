@@ -80,13 +80,15 @@ async function detail(r: any, m: Me) {
   const p = (await db.get("SELECT * FROM properties WHERE id=?", r.property_id))!;
   // No guest details and no normal check-in times (a clean isn't fitted around the next arrival).
   // Only times the office marked as special: this stay's late/early check-out and an early check-in that day.
-  const own = r.stay_id ? await db.get("SELECT check_out_time FROM stays WHERE id=? AND status<>'canceled'", r.stay_id) : null;
+  const own = r.stay_id ? await db.get("SELECT check_out_time, notes FROM stays WHERE id=? AND status<>'canceled'", r.stay_id) : null;
   const early = await db.get(`SELECT min(check_in_time) t FROM stays WHERE property_id=? AND check_in_date=? AND status<>'canceled' AND check_in_time IS NOT NULL`,
     r.property_id, r.scheduled_date);
   const grade = await db.get("SELECT count(*) FILTER (WHERE inspection_passed IS NOT NULL) inspected, count(*) FILTER (WHERE inspection_passed=1) passed FROM service_checklists WHERE job_id=?", r.id);
   return {
     ...summary(r, m),
     // Customer-facing job notes are left out on purpose: the office writes to cleaners in cleanerNotes.
+    // Only the stay's note text; never guest name, phone or dates.
+    stayNotes: own?.notes?.trim() || null,
     cleanerNotes: r.cleaner_notes ?? null, damageNotes: r.damage_notes, supplyNotes: r.supply_notes ?? null,
     timeline: { checkOut: own?.check_out_time ?? null, earlyCheckIn: early?.t ?? null },
     // The office's inspection result: share of inspected items that passed. No inspector notes.

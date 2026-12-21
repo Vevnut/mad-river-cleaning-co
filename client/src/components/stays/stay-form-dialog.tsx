@@ -391,16 +391,17 @@ export function StayFormDialog({
                 name="notes"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Notes</FormLabel>
+                    <FormLabel>Notes for the cleaner</FormLabel>
                     <FormControl>
                       <Textarea
                         {...field}
                         value={field.value ?? ""}
-                        placeholder="Access notes, special requests, etc."
+                        placeholder="e.g. Extra towels, strip the bunk beds"
                         rows={2}
                         data-testid="input-stay-notes"
                       />
                     </FormControl>
+                    <p className="text-xs text-muted-foreground">Cleaners see this on the cleaning job. Don't put guest names or phone numbers here.</p>
                     <FormMessage />
                   </FormItem>
                 )}

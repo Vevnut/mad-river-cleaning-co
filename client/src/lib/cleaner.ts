@@ -18,7 +18,7 @@ export type CleanerJobSummary = {
   property: CleanerAddress; pay: number | null; checklist: { done: number; total: number };
 };
 export type CleanerJob = CleanerJobSummary & {
-  cleanerNotes: string | null; damageNotes: string | null; supplyNotes: string | null; canEdit: boolean;
+  cleanerNotes: string | null; stayNotes: string | null; damageNotes: string | null; supplyNotes: string | null; canEdit: boolean;
   property: CleanerAddress & {
     unitType: string; bedrooms: number; fullBathrooms: number | null; halfBathrooms: number | null; bathrooms: number;
     maxOccupancy: number; houseCodes: import("@shared/house-codes").HouseCode[]; listingUrl: string | null;

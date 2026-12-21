@@ -108,6 +108,19 @@ try {
   await check("staff don't see pay", d.body.pay === null);
   await check("no guest stays at all: no check-out, no check-in, no guest count", !("stays" in d.body) && !("checkInTime" in d.body.property) && !("checkOutTime" in d.body.property) && !d.text.includes(day(2)));
   await check("guest names and phones stay private", !d.text.includes("SECRET-GUEST") && !d.text.includes("555-0177"));
+
+  // ---- Stay notes reach the cleaner, live, without guest details ----
+  const st = await db.get("SELECT id FROM stays WHERE guest_name=?", "SECRET-GUEST-NAME");
+  await db.run("UPDATE stays SET notes=? WHERE id=?", "Strip the bunk beds", st!.id);
+  await db.run("UPDATE jobs SET stay_id=? WHERE id=?", st!.id, annJob);
+  let sj = await call(annT, "GET", `/api/cleaner/jobs/${annJob}`);
+  await check("the cleaner sees the stay note", sj.body.stayNotes === "Strip the bunk beds");
+  await check("the stay note brings no guest name or phone", !sj.text.includes("SECRET-GUEST") && !sj.text.includes("555-0177"));
+  await db.run("UPDATE stays SET notes=? WHERE id=?", "Strip the bunk beds and the sofa bed", st!.id);
+  sj = await call(annT, "GET", `/api/cleaner/jobs/${annJob}`);
+  await check("editing the stay note updates the cleaner", sj.body.stayNotes === "Strip the bunk beds and the sofa bed");
+  await db.run("UPDATE jobs SET stay_id=NULL WHERE id=?", annJob);
+  await check("a job with no stay has no stay note", (await call(annT, "GET", `/api/cleaner/jobs/${annJob}`)).body.stayNotes === null);
   await check("someone else's job is not found", (await call(annT, "GET", `/api/cleaner/jobs/${otherJob}`)).status === 404 && (await call(annT, "GET", `/api/cleaner/jobs/${benJob}`)).status === 404);
 
   // ---- Other codes at the house ----
