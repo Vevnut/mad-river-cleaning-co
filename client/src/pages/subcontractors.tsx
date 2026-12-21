@@ -126,7 +126,7 @@ export default function SubcontractorsPage() {
             </div>
           )}
           <p className="mt-3 text-xs text-muted-foreground">
-            Owed is pay for their completed jobs minus payments recorded. For payments made in {year}, a 1099-NEC is generally due once you've paid someone {formatMoney(nec.amount)} or more for services.
+            Owed is pay for their completed jobs that no payment has been recorded for yet. Pick the job when you record a payment. For payments made in {year}, a 1099-NEC is generally due once you've paid someone {formatMoney(nec.amount)} or more for services.
           </p>
         </CardContent>
       </Card>

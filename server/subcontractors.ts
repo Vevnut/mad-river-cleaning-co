@@ -57,6 +57,10 @@ const payment = (r: any) => r && ({
 });
 const exists = async (table: string, id: number) => !!(await db.get(`SELECT 1 FROM ${table} WHERE id=?`, id));
 const earnedIn = EARNED_STATUSES.map(s => `'${s}'`).join(",");
+// What's still owed on one assignment: its pay, less payments recorded for that job, once the job is done.
+// Payments not tied to a job (older history, lump sums) count toward paid totals but not against a job.
+const owedOnJob = `CASE WHEN j.status IN (${earnedIn}) THEN greatest(a.pay - coalesce((SELECT sum(p.amount) FROM subcontractor_payments p
+  WHERE p.subcontractor_id=a.subcontractor_id AND p.job_id=a.job_id), 0), 0) ELSE 0 END`;
 
 async function withTotals(r: any) {
   return { ...sub(r), ...(await subcontractorPay(r.id)) };
@@ -68,7 +72,8 @@ export async function subcontractorPay(id: number) {
   const upcoming = ((await db.get(`SELECT count(*) n FROM job_subcontractors a JOIN jobs j ON j.id=a.job_id WHERE a.subcontractor_id=? AND j.status IN ('scheduled','in_progress')`, id)) as any).n;
   const paid = ((await db.get("SELECT coalesce(sum(amount),0) v FROM subcontractor_payments WHERE subcontractor_id=?", id)) as any).v;
   const paidThisYear = ((await db.get("SELECT coalesce(sum(amount),0) v FROM subcontractor_payments WHERE subcontractor_id=? AND paid_date>=? AND paid_date<=?", id, `${year}-01-01`, `${year}-12-31`)) as any).v;
-  return { earned: cents(earned.v), completedJobs: earned.n, upcomingJobs: upcoming, paid: cents(paid), owed: cents(earned.v - paid), paidThisYear: cents(paidThisYear) };
+  const owed = ((await db.get(`SELECT coalesce(sum(${owedOnJob}),0) v FROM job_subcontractors a JOIN jobs j ON j.id=a.job_id WHERE a.subcontractor_id=?`, id)) as any).v;
+  return { earned: cents(earned.v), completedJobs: earned.n, upcomingJobs: upcoming, paid: cents(paid), owed: cents(owed), paidThisYear: cents(paidThisYear) };
 }
 const columns = (d: z.infer<typeof subSchema>) => ({
   name: d.name, business_name: d.businessName, email: d.email, phone: d.phone, services: d.services, pay_type: d.payType,
@@ -84,10 +89,10 @@ export function registerSubcontractors(app: Express) {
   app.get("/api/subcontractors/:id", async (req, res) => {
     const r = (await db.get("SELECT * FROM subcontractors WHERE id=?", Number(req.params.id)));
     if (!r) fail(404, "Subcontractor not found");
-    const jobs = ((await db.all(`SELECT a.job_id, a.pay, j.scheduled_date, j.status, j.job_type, j.property_id, p.name property_name
+    const jobs = ((await db.all(`SELECT a.job_id, a.pay, ${owedOnJob} owed, j.scheduled_date, j.status, j.job_type, j.property_id, p.name property_name
       FROM job_subcontractors a JOIN jobs j ON j.id=a.job_id LEFT JOIN properties p ON p.id=j.property_id
       WHERE a.subcontractor_id=? ORDER BY j.scheduled_date DESC, j.id DESC`, Number(req.params.id))) as any[])
-      .map(j => ({ jobId: j.job_id, pay: j.pay, scheduledDate: j.scheduled_date, status: j.status, jobType: j.job_type, propertyId: j.property_id, propertyName: j.property_name }));
+      .map(j => ({ jobId: j.job_id, pay: j.pay, owed: cents(Number(j.owed)), scheduledDate: j.scheduled_date, status: j.status, jobType: j.job_type, propertyId: j.property_id, propertyName: j.property_name }));
     const payments = ((await db.all("SELECT * FROM subcontractor_payments WHERE subcontractor_id=? ORDER BY paid_date DESC, id DESC", Number(req.params.id))) as any[]).map(payment);
     res.json({ subcontractor: await withTotals(r), jobs, payments });
   });

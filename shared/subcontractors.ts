@@ -31,7 +31,7 @@ export type Subcontractor = {
   // Totals (from the list endpoint)
   earned: number; paid: number; owed: number; paidThisYear: number; completedJobs: number; upcomingJobs: number;
 };
-export type SubJob = { jobId: number; scheduledDate: string; status: string; jobType: string; propertyId: number; propertyName: string | null; pay: number };
+export type SubJob = { jobId: number; scheduledDate: string; status: string; jobType: string; propertyId: number; propertyName: string | null; pay: number; owed: number };
 export type SubPayment = { id: number; subcontractorId: number; paidDate: string; amount: number; method: string | null; reference: string | null; jobId: number | null; note: string | null; createdAt: string; createdBy: string };
 export type JobAssignment = { jobId: number; subcontractorId: number; pay: number; subcontractorName: string; subcontractorColor?: string | null } | null;
 

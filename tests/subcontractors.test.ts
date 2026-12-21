@@ -69,13 +69,16 @@ try {
   await check("unknown payment methods are refused", (await call("POST", "/api/subcontractor-payments", { subcontractorId: a.body.id, paidDate: "2026-09-25", amount: 5, method: "gold" })).status === 400);
   await call("POST", "/api/subcontractor-payments", { subcontractorId: a.body.id, paidDate: "2025-12-30", amount: 40 });
   s = (await call("GET", "/api/subcontractors")).body.find((x: any) => x.id === a.body.id);
-  await check("owed and paid-this-year update", s.paid === 100 && s.owed === -15 && s.paidThisYear === 60);
+  await check("owed and paid-this-year update", s.paid === 100 && s.owed === 25 && s.paidThisYear === 60);
+  await check("a payment not tied to a job (older history) doesn't cancel what a job is owed", s.owed === 25);
+  const owedDetail = (await call("GET", `/api/subcontractors/${a.body.id}`)).body;
+  await check("each job shows what's still owed on it", owedDetail.jobs.find((j: any) => j.jobId === done)?.owed === 25 && owedDetail.jobs.find((j: any) => j.jobId === later)?.owed === 0);
 
   // Fixing a mis-entered payment.
   const fixed = await call("PATCH", `/api/subcontractor-payments/${p1.body.id}`, { paidDate: "2026-09-24", amount: 65, method: "zelle", reference: "ZL-9", jobId: done, note: "corrected" });
   await check("a payment can be edited", fixed.status === 200 && fixed.body.amount === 65 && fixed.body.method === "zelle" && fixed.body.paidDate === "2026-09-24" && fixed.body.note === "corrected");
   s = (await call("GET", "/api/subcontractors")).body.find((x: any) => x.id === a.body.id);
-  await check("totals follow the edit", s.paid === 105 && s.owed === -20 && s.paidThisYear === 65);
+  await check("totals follow the edit", s.paid === 105 && s.owed === 20 && s.paidThisYear === 65);
   const moved = await call("PATCH", `/api/subcontractor-payments/${p1.body.id}`, { subcontractorId: 999999, paidDate: "2026-09-25", amount: 60, method: "check", reference: "#1042", jobId: done });
   await check("an edit can't move a payment to someone else", moved.status === 200 && moved.body.subcontractorId === a.body.id && moved.body.amount === 60);
   await check("an edit still needs a real amount", (await call("PATCH", `/api/subcontractor-payments/${p1.body.id}`, { paidDate: "2026-09-25", amount: 0 })).status === 400);

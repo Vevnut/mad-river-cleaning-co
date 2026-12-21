@@ -107,13 +107,15 @@ export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], su
   const { toast } = useToast();
   const blank = () => payment
     ? { paidDate: payment.paidDate, amount: payment.amount.toFixed(2), method: payment.method ?? "other", reference: payment.reference ?? "", jobId: payment.jobId ? String(payment.jobId) : "none", note: payment.note ?? "" }
-    : { paidDate: businessDate(), amount: suggested && suggested > 0 ? suggested.toFixed(2) : "", method: "check", reference: "", jobId: "none", note: "" };
+    // A new payment starts on the oldest job still owed, so each job's pay is marked paid.
+    : (() => { const next = [...jobs].filter(j => j.owed > 0).sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))[0];
+        return { paidDate: businessDate(), amount: next ? next.owed.toFixed(2) : suggested && suggested > 0 ? suggested.toFixed(2) : "", method: "check", reference: "", jobId: next ? String(next.jobId) : "none", note: "" }; })();
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { if (open) { setF(blank()); setError(""); } }, [open]);
   const set = (p: Partial<typeof f>) => setF(prev => ({ ...prev, ...p }));
-  const jobOptions = [{ value: "none", label: "Not for one job" }, ...jobs.map(j => ({ value: String(j.jobId), label: `${formatDate(j.scheduledDate)} · ${j.propertyName ?? "Job"} · ${formatMoney(j.pay)}` }))];
+  const jobOptions = [{ value: "none", label: "Not for one job" }, ...jobs.map(j => ({ value: String(j.jobId), label: `${formatDate(j.scheduledDate)} · ${j.propertyName ?? "Job"} · ${formatMoney(j.pay)}${j.owed > 0 ? ` · ${formatMoney(j.owed)} owed` : ""}` }))];
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -147,7 +149,7 @@ export function PaymentDialog({ open, onOpenChange, subcontractor, jobs = [], su
             <Field label="Paid with"><Choice label="Paid with" value={f.method} onChange={v => set({ method: v })} options={SUB_PAYMENT_METHODS.map(m => ({ value: m.value, label: m.label }))} /></Field>
             <Field label="Check # / reference"><Input value={f.reference} onChange={e => set({ reference: e.target.value })} maxLength={120} data-testid="input-payment-reference" /></Field>
           </div>
-          {jobs.length > 0 && <Field label="For job"><Choice label="For job" value={f.jobId} onChange={v => set({ jobId: v })} options={jobOptions} /></Field>}
+          {jobs.length > 0 && <Field label="For job"><Choice label="For job" value={f.jobId} onChange={v => { const j = jobs.find(x => String(x.jobId) === v); set(!payment && j && j.owed > 0 ? { jobId: v, amount: j.owed.toFixed(2) } : { jobId: v }); }} options={jobOptions} /></Field>}
           <Field label="Note"><Textarea value={f.note} onChange={e => set({ note: e.target.value })} rows={2} maxLength={1000} data-testid="input-payment-note" /></Field>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
           <DialogFooter>
