@@ -107,7 +107,7 @@ export async function backfillStayJobs() {
 // ---------------- the office's per-property checklist editor ----------------
 const listSchema = z.object({
   items: z.array(z.object({ label: z.string().trim().min(1, "Every item needs some words.").max(300), required: z.boolean().default(false),
-    section: z.string().trim().max(80, "Keep room names under 80 characters.").default("") })).max(200, "Keep a checklist to 200 items or fewer."),
+    section: z.string().trim().max(80, "Keep room names under 80 characters.").default("") })).max(300, "Keep a checklist to 300 items or fewer."),
 });
 const listOf = async (propertyId: number) => (await db.all("SELECT id, label, required, section, sort_order FROM property_checklist_items WHERE property_id=? ORDER BY sort_order, id", propertyId))
   .map(r => ({ id: Number(r.id), label: r.label, required: !!Number(r.required), section: r.section ?? "" }));

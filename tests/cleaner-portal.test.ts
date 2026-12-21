@@ -83,6 +83,14 @@ try {
   ] });
   check("a property checklist saves with rooms", rooms.status === 200 && rooms.body.map((i: any) => i.section).join("|") === "|Kitchen|Kitchen|Main bath");
   check("room names are limited in length", (await call(owner, "PUT", `/api/properties/${p.id}/checklist`, { items: [{ label: "X", section: "R".repeat(81) }] })).status === 400);
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Task ${i + 1}`, required: false, section: "" }));
+  check("a checklist can hold 300 items", (await call(owner, "PUT", `/api/properties/${p.id}/checklist`, { items: many(300) })).body.length === 300);
+  const tooMany = await call(owner, "PUT", `/api/properties/${p.id}/checklist`, { items: many(301) });
+  check("301 items is refused with a clear message", tooMany.status === 400 && JSON.stringify(tooMany.body).includes("300 items or fewer"));
+  await call(owner, "PUT", `/api/properties/${p.id}/checklist`, { items: [
+    { label: "Take out trash", required: false, section: "" }, { label: "Wipe counters", required: true, section: "Kitchen" },
+    { label: "Run dishwasher", required: false, section: "Kitchen" }, { label: "Scrub tub", required: false, section: "Main bath" },
+  ] });
   const roomJob = await job(ann, day(2));
   await call(owner, "POST", `/api/properties/${p.id}/checklist/apply`);
   const jobList = (await call(owner, "GET", `/api/jobs/${roomJob}/checklist`)).body;
