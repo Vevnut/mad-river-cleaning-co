@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ClipboardCheck, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { AlertTriangle, Camera, ClipboardCheck, ImagePlus, Loader2, RotateCcw, Trash2, X } from "lucide-react";
 import { apiRequest, apiUrl, authHeaders, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { toJpeg } from "@/lib/image";
+import { MAX_PHOTOS_PER_SECTION, photoUploadError, toJpeg } from "@/lib/image";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,35 +66,44 @@ function PhotoSection({ jobId, section, title, description, icon, action, photos
 } & Access) {
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(0);
+  const camera = useRef<HTMLInputElement>(null);
+  // Progress while sending; the result stays on screen (pop-ups replace each other) until dismissed.
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [result, setResult] = useState<{ added: number; failed: { file: File; reason: string }[]; skipped: number } | null>(null);
+  const uploading = progress ? progress.total - progress.done : 0;
   const [viewing, setViewing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Photo | null>(null);
   const key = [`${apiBase}/jobs`, jobId, "photos"];
   const testKey = section;
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
 
-  const upload = async (files: FileList | null) => {
-    if (!files?.length) return;
-    const list = Array.from(files);
-    setUploading(list.length);
-    let saved = 0;
+  const upload = async (files: FileList | File[] | null) => {
+    const all = Array.from(files ?? []); // copy before clearing the inputs below
+    if (input.current) input.current.value = "";
+    if (camera.current) camera.current.value = "";
+    if (!all.length) return;
+    const room = Math.max(0, MAX_PHOTOS_PER_SECTION - photos.length);
+    const list = all.slice(0, room);
+    const failed: { file: File; reason: string }[] = [];
+    let added = 0;
+    setResult(null);
+    if (list.length) setProgress({ done: 0, total: list.length });
     for (const file of list) {
       try {
         const blob = await toJpeg(file);
         const res = await fetch(apiUrl(`${apiBase}/jobs/${jobId}/photos?section=${section}&name=${encodeURIComponent(file.name)}`), {
           method: "POST", headers: { ...authHeaders(), "Content-Type": "image/jpeg" } as HeadersInit, body: blob,
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || "Upload failed.");
-        saved++;
+        if (!res.ok) failed.push({ file, reason: photoUploadError(null, res.status, (await res.json().catch(() => null))?.message) });
+        else added++;
       } catch (err) {
-        toast({ title: `Couldn't add ${file.name}`, description: (err as Error).message, variant: "destructive" });
-      } finally {
-        setUploading(n => n - 1);
+        failed.push({ file, reason: photoUploadError(err) });
       }
+      setProgress(p => p && { ...p, done: p.done + 1 });
     }
-    if (input.current) input.current.value = "";
-    refresh();
-    if (saved) toast({ title: `${saved} photo${saved === 1 ? "" : "s"} added to ${title}` });
+    setProgress(null);
+    setResult({ added, failed, skipped: all.length - list.length });
+    if (added) refresh();
   };
 
   const remove = useMutation({
@@ -114,19 +123,41 @@ function PhotoSection({ jobId, section, title, description, icon, action, photos
         {children}
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {photos.map(p => <PhotoThumb key={p.id} photo={p} path={`${apiBase}/job-photos/${p.id}/file`} onOpen={setViewing} onDelete={!readOnly && canDelete(p) ? () => setDeleting(p) : undefined} />)}
-          {!readOnly && <button
-            onClick={() => input.current?.click()}
-            disabled={uploading > 0}
-            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-dashed text-muted-foreground hover-elevate disabled:opacity-60"
-            data-testid={`button-add-photo-${testKey}`}
-          >
-            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-            <span className="text-[10px]">{uploading ? `Adding ${uploading}…` : "Add Photos"}</span>
-          </button>}
         </div>
+        {!readOnly && <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" className="h-11 gap-1.5" onClick={() => camera.current?.click()} disabled={uploading > 0} data-testid={`button-take-photo-${testKey}`}>
+            <Camera className="h-4 w-4" /> Take photo
+          </Button>
+          <Button type="button" variant="outline" className="h-11 gap-1.5" onClick={() => input.current?.click()} disabled={uploading > 0} data-testid={`button-add-photo-${testKey}`}>
+            <ImagePlus className="h-4 w-4" /> Choose photos
+          </Button>
+        </div>}
+        {progress && <div className="space-y-1" role="status" data-testid={`upload-progress-${testKey}`}>
+          <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Uploading {Math.min(progress.done + 1, progress.total)} of {progress.total}… keep this page open.</p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${(100 * progress.done) / progress.total}%` }} /></div>
+        </div>}
+        {result && <div role="status" className={`space-y-1.5 rounded-md border p-2.5 text-xs ${result.failed.length || result.skipped ? "border-destructive/50 bg-destructive/5" : ""}`} data-testid={`upload-result-${testKey}`}>
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1 font-medium">
+              {result.added ? `${result.added} photo${result.added === 1 ? "" : "s"} added` : "No photos added"}
+              {result.failed.length ? ` · ${result.failed.length} didn't upload` : ""}
+            </p>
+            <button type="button" onClick={() => setResult(null)} aria-label="Dismiss" className="text-muted-foreground"><X className="h-3.5 w-3.5" /></button>
+          </div>
+          {result.failed.map((f, i) => <p key={i} className="break-words"><span className="font-medium">{f.file.name}</span>: {f.reason}</p>)}
+          {result.skipped > 0 && <p>{result.skipped} not sent: this section holds {MAX_PHOTOS_PER_SECTION} photos.</p>}
+          {result.failed.length > 0 && <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => upload(result.failed.map(f => f.file))} data-testid={`button-retry-photos-${testKey}`}>
+            <RotateCcw className="h-3.5 w-3.5" /> Try again
+          </Button>}
+        </div>}
         <input
           ref={input} type="file" accept="image/*" multiple className="hidden"
           onChange={e => upload(e.target.files)} data-testid={`input-photo-${testKey}`}
+        />
+        {/* capture opens the rear camera directly; the Android photo picker may not offer one. */}
+        <input
+          ref={camera} type="file" accept="image/*" capture="environment" className="hidden"
+          onChange={e => upload(e.target.files)} data-testid={`input-camera-${testKey}`}
         />
         {!photos.length && <p className="text-xs text-muted-foreground">No photos yet.</p>}
       </CardContent>

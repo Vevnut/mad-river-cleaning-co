@@ -75,6 +75,14 @@ try {
   await check("missing photos return 404", async () => {});
   assert.equal((await call("GET", `/api/job-photos/${damage.id}/file`, undefined, auth())).status, 404);
   await check("real preview photo folder untouched", async () => assert(!existsSync("uploads/job-photos") || readdirSync("uploads/job-photos").every(f => !readdirSync(process.env.PHOTO_DIR!).includes(f))));
+  // Upload errors the cleaner sees in plain words.
+  const { photoUploadError, MAX_PHOTOS_PER_SECTION: clientMax } = await import("../client/src/lib/image");
+  const { MAX_PHOTOS_PER_SECTION } = await import("../server/job-photos");
+  check("no connection reads plainly", () => assert.match(photoUploadError(new TypeError("Failed to fetch")), /No connection/));
+  check("too large reads plainly", () => assert.match(photoUploadError(null, 413, "request entity too large"), /too large/));
+  check("an unreadable photo type says what to do", () => assert.match(photoUploadError(new Error("Couldn't read x.heic. Try a JPEG or PNG photo.")), /camera button/));
+  check("server reasons pass through", () => assert.equal(photoUploadError(null, 400, "This section already has 30 photos."), "This section already has 30 photos."));
+  check("the client photo limit matches the server", () => assert.equal(clientMax, MAX_PHOTOS_PER_SECTION));
   console.log(`${count} photo checks passed.`);
 } finally {
   server.close();
