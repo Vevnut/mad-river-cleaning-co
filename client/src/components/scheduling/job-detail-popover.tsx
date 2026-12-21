@@ -14,6 +14,7 @@ import { formatMoney, formatDate } from "@/lib/format";
 import { DeleteJobButton } from "@/components/jobs/delete-job-button";
 import { grade, tickedLine, timingLine } from "@/components/jobs/job-progress";
 import { useEarlyCheckIn } from "@/lib/early-check-in";
+import { useDeepClean } from "@/components/jobs/job-deep-clean";
 import { formatTime } from "@/lib/cleaner";
 
 export function JobDetailPopover({
@@ -50,6 +51,7 @@ export function JobDetailPopover({
   const cleaning = checklist.filter((c) => !c.inspectionOnly), failedChecks = checklist.filter((c) => c.inspectionOnly && c.inspectionPassed === 0);
   const done = cleaning.filter((c) => c.isCompleted).length;
   const { crewName } = useJobCrew();
+  const deepDue = useDeepClean(open ? job?.propertyId : undefined).due;
 
   const statusMutation = useMutation({
     mutationFn: async (status: Job["status"]) => {
@@ -118,6 +120,7 @@ export function JobDetailPopover({
               {failedChecks.length > 0 && <p className="text-xs font-medium text-status-overdue">Inspection failed: {failedChecks.map((c) => c.label).join("; ")}</p>}
             </div>
           )}
+          {deepDue.length > 0 && <p className="text-xs" data-testid="text-popover-deep-clean"><span className="font-medium">Deep cleaning: {deepDue.length} due</span> · {deepDue.slice(0, 3).map((t) => t.label).join("; ")}{deepDue.length > 3 ? "…" : ""}</p>}
           {job.internalNotes && (
             <p className="rounded-md bg-muted p-2 text-xs" data-testid="text-popover-internal-notes">
               <span className="font-medium">Internal: </span>{job.internalNotes}

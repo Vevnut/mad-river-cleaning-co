@@ -30,7 +30,7 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
   const tasks = deep.filter(t => showAll || isDue(t.key) || u.thisJob[t.key]);
   const ticked = deep.filter(t => u.thisJob[t.key]).length;
   const due = deep.filter(t => isDue(t.key) && !u.thisJob[t.key]).length;
-  const [open, setOpen] = useState(job.jobType === "deep_clean" || ticked > 0);
+  const [open, setOpen] = useState(job.jobType === "deep_clean" || ticked > 0 || due > 0);
   const row = (key: string, label: string) => {
     const on = !!u.thisJob[key], locked = on && !u.thisJob[key].mine;
     return <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1" data-testid={`cleaner-upkeep-${key}`}>
@@ -45,7 +45,7 @@ export function DeepCleanSection({ job, today, send, busy }: { job: CleanerJob; 
       <p className="text-muted-foreground">Tick this only when you did a full drain & refill. Regular chemicals and filter don't count.</p>
       {row(drain.key, drain.label)}
     </Section>}
-    {/* Folded to one line unless it's a deep-clean job or something's ticked, so photos and messages stay close. */}
+    {/* Open when something is due, ticked, or it is a deep-clean job; otherwise one line. */}
     <Card data-testid="cleaner-deep-clean">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 p-4 text-left" data-testid="button-toggle-deep-clean">
         <Sparkles className="h-4 w-4 shrink-0 text-primary" />

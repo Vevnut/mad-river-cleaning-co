@@ -28,6 +28,7 @@ import { CleanerActivity, isOff, useTimeOff } from "@/components/jobs/cleaner-ac
 import { groupByRoom } from "@shared/checklist";
 import { DeleteJobButton } from "@/components/jobs/delete-job-button";
 import { tickedLine, timingLine } from "@/components/jobs/job-progress";
+import { JobDeepClean } from "@/components/jobs/job-deep-clean";
 import { InspectionCard } from "@/components/jobs/inspection-card";
 
 const STATUS_ORDER: Job["status"][] = ["scheduled", "in_progress", "completed", "invoiced"];
@@ -497,6 +498,8 @@ export default function JobDetailPage() {
       {job.stayId && <p className="text-sm text-muted-foreground" data-testid="text-job-stay">
         This is the turnover cleaning for a guest stay. It moves when the stay's check-out date changes. <Link href="/stays" className="text-primary hover:underline">See stays</Link>
       </p>}
+
+      <JobDeepClean jobId={jobId} propertyId={job.propertyId} />
 
       <CleanerActivity jobId={jobId} />
 
