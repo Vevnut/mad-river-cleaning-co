@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PATCH_NOTES, type PatchNote } from "@/lib/patch-notes";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Status = "new" | "in_progress" | "done" | "declined";
@@ -22,6 +24,8 @@ const STATUSES: { value: Status; label: string; badge: string }[] = [
 ];
 const isOpen = (r: FeatureRequest) => r.status === "new" || r.status === "in_progress";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const KIND_BADGE: Record<PatchNote["kind"], string> = { New: STATUSES[0].badge, Changed: STATUSES[1].badge, Fixed: STATUSES[2].badge, Removed: STATUSES[3].badge };
+const noteDays = Array.from(new Set(PATCH_NOTES.map(n => n.date)));
 const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/feature-requests"] });
 
 export default function FeatureRequestsPage() {
@@ -38,6 +42,8 @@ export default function FeatureRequestsPage() {
       </div>
       <Button onClick={() => setEditing("new")} className="gap-1.5" data-testid="button-add-request"><Plus className="h-4 w-4" />New request</Button>
     </div>
+    <Tabs defaultValue="requests"><TabsList><TabsTrigger value="requests">Requests</TabsTrigger><TabsTrigger value="notes" data-testid="tab-patch-notes">Patch notes</TabsTrigger></TabsList>
+    <TabsContent value="requests" className="space-y-4">
     <Select value={filter} onValueChange={setFilter}><SelectTrigger className="w-52" aria-label="Filter by status"><SelectValue /></SelectTrigger><SelectContent>
       <SelectItem value="open">Open ({openCount})</SelectItem>
       {STATUSES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
@@ -57,7 +63,23 @@ export default function FeatureRequestsPage() {
           <span className="block text-xs text-muted-foreground">#{r.id} · Asked {day(r.createdAt)} by {r.createdBy}{r.updatedAt !== r.createdAt && ` · Updated ${day(r.updatedAt)} by ${r.updatedBy}`}</span>
         </button></li>;
       })}</ul>}
+    </TabsContent>
+    <TabsContent value="notes"><PatchNotes /></TabsContent></Tabs>
     {editing && <RequestDialog request={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+  </div>;
+}
+
+function PatchNotes() {
+  return <div className="space-y-6">
+    <p className="text-sm text-muted-foreground">What changed in the app, newest first, and how to try it. If something doesn't work the way it says, add a request. If a change isn't showing, refresh the page.</p>
+    {noteDays.map(date => <section key={date} className="space-y-2">
+      <h2 className="text-sm font-semibold">{day(`${date}T12:00`)}</h2>
+      <ul className="divide-y rounded-md border">{PATCH_NOTES.filter(n => n.date === date).map(n => <li key={n.title} className="space-y-1 p-3 text-sm">
+        <p className="flex flex-wrap items-center gap-2"><span className="text-base font-medium">{n.title}</span><Badge variant="outline" className={`border-transparent ${KIND_BADGE[n.kind]}`}>{n.kind}</Badge></p>
+        <p className="text-muted-foreground">{n.what}</p>
+        <p><span className="font-medium">Try it: </span>{n.test}</p>
+      </li>)}</ul>
+    </section>)}
   </div>;
 }
 
