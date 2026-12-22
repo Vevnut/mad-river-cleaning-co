@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Lightbulb, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Lightbulb, Plus, Trash2 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -70,16 +70,25 @@ export default function FeatureRequestsPage() {
 }
 
 function PatchNotes() {
-  return <div className="space-y-6">
-    <p className="text-sm text-muted-foreground">What changed in the app, newest first, and how to try it. If something doesn't work the way it says, add a request. If a change isn't showing, refresh the page.</p>
-    {noteDays.map(date => <section key={date} className="space-y-2">
-      <h2 className="text-sm font-semibold">{day(`${date}T12:00`)}</h2>
-      <ul className="divide-y rounded-md border">{PATCH_NOTES.filter(n => n.date === date).map(n => <li key={n.title} className="space-y-1 p-3 text-sm">
-        <p className="flex flex-wrap items-center gap-2"><span className="text-base font-medium">{n.title}</span><Badge variant="outline" className={`border-transparent ${KIND_BADGE[n.kind]}`}>{n.kind}</Badge></p>
-        <p className="text-muted-foreground">{n.what}</p>
-        <p><span className="font-medium">Try it: </span>{n.test}</p>
+  return <div className="max-w-4xl space-y-3">
+    <p className="text-sm text-muted-foreground">What changed, newest first. Refresh the page if a change isn't showing. If something doesn't work, add a request.</p>
+    {noteDays.map((date, i) => { const notes = PATCH_NOTES.filter(n => n.date === date); return <details key={date} open={i === 0} className="group rounded-md border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 p-3 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+        <h2 className="font-semibold">{day(`${date}T12:00`)}</h2><span className="text-sm text-muted-foreground">{notes.length} change{notes.length === 1 ? "" : "s"}</span>
+      </summary>
+      <ul className="divide-y border-t">{notes.map(n => <li key={n.title} className="space-y-3 p-4 text-sm">
+        <div className="space-y-1.5">
+          <p className="flex items-center gap-2"><Badge variant="outline" className={`border-transparent ${KIND_BADGE[n.kind]}`}>{n.kind}</Badge><span className="text-xs text-muted-foreground">{n.where}</span></p>
+          <h3 className="text-base font-semibold">{n.title}</h3>
+          <p>{n.what}</p>
+        </div>
+        <div className="rounded-md bg-muted/50 p-3">
+          <p className="mb-1.5 font-medium">How to test</p>
+          <ol className="list-decimal space-y-1 pl-5">{n.test.map(t => <li key={t}>{t}</li>)}</ol>
+        </div>
       </li>)}</ul>
-    </section>)}
+    </details>; })}
   </div>;
 }
 
