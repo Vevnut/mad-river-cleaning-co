@@ -42,10 +42,6 @@ export default function SettingsPage() {
   const [invoiceFooterNote, setInvoiceFooterNote] = useState("");
 
   // --- Notifications state ---
-  const [notifyJobReminders, setNotifyJobReminders] = useState(true);
-  const [notifyInvoiceOverdue, setNotifyInvoiceOverdue] = useState(true);
-  const [notifyPaymentReceived, setNotifyPaymentReceived] = useState(true);
-  const [notifyDailyDigest, setNotifyDailyDigest] = useState(false);
   const [notifyJobCompleted, setNotifyJobCompleted] = useState(true);
 
   useEffect(() => {
@@ -57,10 +53,6 @@ export default function SettingsPage() {
       setDefaultPaymentTermsDays(settings.defaultPaymentTermsDays);
       setInvoiceNumberPrefix(settings.invoiceNumberPrefix);
       setInvoiceFooterNote(settings.invoiceFooterNote);
-      setNotifyJobReminders(settings.notifyJobReminders);
-      setNotifyInvoiceOverdue(settings.notifyInvoiceOverdue);
-      setNotifyPaymentReceived(settings.notifyPaymentReceived);
-      setNotifyDailyDigest(settings.notifyDailyDigest);
       setNotifyJobCompleted(settings.notifyJobCompleted);
     }
   }, [settings]);
@@ -286,7 +278,7 @@ export default function SettingsPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Notifications</CardTitle>
-              <p className="text-xs text-muted-foreground">"Job completed" emails now. The others are a preview and don't send anything yet.</p>
+              <p className="text-xs text-muted-foreground">Emails the app sends about cleanings.</p>
             </CardHeader>
             <CardContent className="space-y-4 max-w-lg">
               <div className="flex items-center justify-between">
@@ -295,34 +287,6 @@ export default function SettingsPage() {
                   <p className="text-xs text-muted-foreground">Email {settings?.businessEmail || "the business email (set it under Business)"} when a cleaner marks a job complete in the cleaner app.</p>
                 </div>
                 <Switch checked={notifyJobCompleted} onCheckedChange={(v) => { setNotifyJobCompleted(v); saveSettings.mutate({ notifyJobCompleted: v }); }} data-testid="switch-notify-job-completed" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Job reminders</p>
-                  <p className="text-xs text-muted-foreground">Notify staff before an upcoming scheduled job.</p>
-                </div>
-                <Switch checked={notifyJobReminders} onCheckedChange={(v) => { setNotifyJobReminders(v); saveSettings.mutate({ notifyJobReminders: v }); }} data-testid="switch-notify-job-reminders" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Overdue invoice alerts</p>
-                  <p className="text-xs text-muted-foreground">Notify office staff when an invoice becomes overdue.</p>
-                </div>
-                <Switch checked={notifyInvoiceOverdue} onCheckedChange={(v) => { setNotifyInvoiceOverdue(v); saveSettings.mutate({ notifyInvoiceOverdue: v }); }} data-testid="switch-notify-overdue" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Payment received</p>
-                  <p className="text-xs text-muted-foreground">Notify when a payment is recorded against an invoice.</p>
-                </div>
-                <Switch checked={notifyPaymentReceived} onCheckedChange={(v) => { setNotifyPaymentReceived(v); saveSettings.mutate({ notifyPaymentReceived: v }); }} data-testid="switch-notify-payment" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Daily digest</p>
-                  <p className="text-xs text-muted-foreground">A daily summary email of jobs and invoices.</p>
-                </div>
-                <Switch checked={notifyDailyDigest} onCheckedChange={(v) => { setNotifyDailyDigest(v); saveSettings.mutate({ notifyDailyDigest: v }); }} data-testid="switch-notify-digest" />
               </div>
             </CardContent>
           </Card>
