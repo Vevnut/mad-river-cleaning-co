@@ -39,6 +39,7 @@ import { registerPublicQuotes, registerQuotes } from "./quotes";
 import { registerExpenses } from "./expenses";
 import { registerUpkeep } from "./upkeep";
 import { registerSupplies } from "./supplies";
+import { registerFeatureRequests } from "./feature-requests";
 import { registerJobIssues } from "./job-issues";
 import { registerTimeOff } from "./time-off";
 import { registerChecklists, syncStayJob, jobForStay, cancelJobOfDeletedStay, applyChecklist } from "./stay-jobs";
@@ -78,6 +79,7 @@ export async function registerRoutes(
   registerExpenses(app);
   registerUpkeep(app);
   registerSupplies(app);
+  registerFeatureRequests(app);
   registerJobIssues(app);
   registerTimeOff(app);
   registerChecklists(app);

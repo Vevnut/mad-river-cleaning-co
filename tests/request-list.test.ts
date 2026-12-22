@@ -207,6 +207,17 @@ try {
   check("a house with no inspection list says so", (await call(owner, "POST", `/api/inspections/${made.body.id}/copy-last`, {})).status === 404);
   check("cleaners can't copy inspection lists", (await call(a, "POST", `/api/inspections/${nextJob}/copy-last`, {})).status === 403);
 
+  // ---- feature requests ----
+  const fr = await call(owner, "POST", "/api/feature-requests", { title: " Show the gate code ", details: "On the job page" });
+  check("the office adds a feature request", fr.status === 201 && fr.body.title === "Show the gate code" && fr.body.status === "new" && fr.body.createdBy === "owner@example.test");
+  check("a request needs a title", (await call(owner, "POST", "/api/feature-requests", { title: "  " })).status === 400);
+  const frDone = await call(owner, "PATCH", `/api/feature-requests/${fr.body.id}`, { status: "done", answer: "Added" });
+  check("marking it done keeps the rest", frDone.body.status === "done" && frDone.body.answer === "Added" && frDone.body.details === "On the job page");
+  check("an unknown status is refused", (await call(owner, "PATCH", `/api/feature-requests/${fr.body.id}`, { status: "maybe" })).status === 400);
+  check("it's on the list", (await call(owner, "GET", "/api/feature-requests")).body.some((x: any) => x.id === fr.body.id && x.answer === "Added"));
+  check("cleaners can't see or add requests", (await call(a, "GET", "/api/feature-requests")).status === 403 && (await call(a, "POST", "/api/feature-requests", { title: "x" })).status === 403);
+  check("a request can be removed, once", (await call(owner, "DELETE", `/api/feature-requests/${fr.body.id}`)).status === 204 && (await call(owner, "DELETE", `/api/feature-requests/${fr.body.id}`)).status === 404);
+
   // ---- early check-in on the schedule ----
   const { earlyCheckIn } = await import("../shared/early-check-in");
   const jb = { propertyId: 1, scheduledDate: "2026-12-20", scheduledTime: "11:00", durationMinutes: 180 };

@@ -33,6 +33,7 @@ import UpkeepPage from "@/pages/upkeep";
 import SuppliesPage from "@/pages/supplies";
 import SubcontractorsPage from "@/pages/subcontractors";
 import SubcontractorDetailPage from "@/pages/subcontractor-detail";
+import FeatureRequestsPage from "@/pages/feature-requests";
 import SettingsPage from "@/pages/settings";
 import { AuthGate } from "@/components/auth-gate";
 import { CleanerShell } from "@/components/cleaner-shell";
@@ -73,6 +74,7 @@ function AppRouter({
       <Route path="/subcontractors" component={SubcontractorsPage} />
       <Route path="/subcontractors/:id" component={SubcontractorDetailPage} />
       <Route path="/reports" component={ReportsPage} />
+      <Route path="/feature-requests" component={FeatureRequestsPage} />
       <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>

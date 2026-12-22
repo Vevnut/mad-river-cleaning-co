@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Users, Home, CalendarDays, ClipboardList, ChevronDown, ArrowUp, ArrowDown, SlidersHorizontal, RotateCcw, Check,
-  Receipt, FileSignature, BarChart3, Settings, BedDouble, Wallet, HardHat, Sparkles, Package,
+  Receipt, FileSignature, BarChart3, Settings, BedDouble, Wallet, HardHat, Sparkles, Package, Lightbulb,
 } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
@@ -28,6 +28,7 @@ const PAGES: Item[] = [
   item("Expenses", "/expenses", Wallet, "expenses"),
   item("Reports", "/reports", BarChart3, "reports"),
   item("Subcontractors", "/subcontractors", HardHat, "subcontractors"),
+  item("Feature Requests", "/feature-requests", Lightbulb, "feature-requests"),
 ];
 const byId = new Map(PAGES.map(p => [p.testId, p]));
 const DASHBOARD = item("Dashboard", "/", LayoutDashboard, "dashboard");
@@ -39,7 +40,7 @@ const DEFAULT: Group[] = [
   { id: "clients", label: "Clients", items: ["customers", "properties"] },
   { id: "upkeep", label: "Upkeep", items: ["deep-cleaning", "supplies"] },
   { id: "money", label: "Money", items: ["quotes", "invoices", "expenses", "reports"] },
-  { id: "team", label: "Team", items: ["subcontractors"] },
+  { id: "team", label: "Team", items: ["subcontractors", "feature-requests"] },
 ];
 
 // Layout and folded headings are kept per browser. Storage can be off (private windows), so never rely on it.
